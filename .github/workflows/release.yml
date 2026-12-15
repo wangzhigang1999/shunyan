@@ -113,10 +113,18 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $extra = @()
-          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+          if ($env:TAURI_SIGNING_PRIVATE_KEY -and $env:VOLTIP_UPDATE_PUBKEY) {
             Write-Output "Tauri updater signing enabled for Windows NSIS"
             $cfgFile = Join-Path $env:RUNNER_TEMP "tauri-win-override.json"
-            '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content -Path $cfgFile -Encoding UTF8
+            @{
+              bundle = @{ createUpdaterArtifacts = $true }
+              plugins = @{
+                updater = @{
+                  pubkey = $env:VOLTIP_UPDATE_PUBKEY.Trim()
+                  endpoints = @($env:VOLTIP_UPDATE_URL)
+                }
+              }
+            } | ConvertTo-Json -Depth 6 | Set-Content -Path $cfgFile -Encoding UTF8
             $extra += "--config"
             $extra += $cfgFile
           }
@@ -178,9 +186,13 @@ jobs:
           set -euo pipefail
 
           cfg_json='{}'
-          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && [ -n "${VOLTIP_UPDATE_PUBKEY:-}" ]; then
             echo "Tauri updater signing enabled for macOS app tarball"
-            cfg_json=$(jq -nc --argjson base "$cfg_json" '$base * {bundle:{createUpdaterArtifacts:true}}')
+            cfg_json=$(jq -nc \
+              --argjson base "$cfg_json" \
+              --arg pubkey "$(printf '%s' "$VOLTIP_UPDATE_PUBKEY" | tr -d '\r\n')" \
+              --arg url "$VOLTIP_UPDATE_URL" \
+              '$base * {bundle:{createUpdaterArtifacts:true}, plugins:{updater:{pubkey:$pubkey, endpoints:[$url]}}}')
           fi
 
           if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
