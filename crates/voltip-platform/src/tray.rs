@@ -401,16 +401,16 @@ impl TrayAction {
     /// locale).
     pub const fn label(self, locale: TrayLocale) -> &'static str {
         match (self, locale) {
-            (Self::Open, TrayLocale::ZhCn) => "打开 Voltip",
-            (Self::Open, TrayLocale::En) => "Open Voltip",
+            (Self::Open, TrayLocale::ZhCn) => "打开瞬言",
+            (Self::Open, TrayLocale::En) => "Open ShunYan",
             (Self::CopyLast, TrayLocale::ZhCn) => "复制上一条结果",
             (Self::CopyLast, TrayLocale::En) => "Copy Last Result",
             (Self::Settings, TrayLocale::ZhCn) => "设置…",
             (Self::Settings, TrayLocale::En) => "Settings…",
             (Self::CheckUpdate, TrayLocale::ZhCn) => "检查更新…",
             (Self::CheckUpdate, TrayLocale::En) => "Check for Updates…",
-            (Self::Quit, TrayLocale::ZhCn) => "退出 Voltip",
-            (Self::Quit, TrayLocale::En) => "Quit Voltip",
+            (Self::Quit, TrayLocale::ZhCn) => "退出瞬言",
+            (Self::Quit, TrayLocale::En) => "Quit ShunYan",
         }
     }
 
@@ -573,11 +573,12 @@ pub fn builtin_preset_label(id: &str, locale: TrayLocale) -> Option<&'static str
 /// The tray tooltip: the product name, plus the phase while one is in flight.
 pub const fn tray_tooltip(glyph: TrayGlyph, locale: TrayLocale) -> &'static str {
     match (glyph, locale) {
-        (TrayGlyph::Idle, _) => "Voltip",
-        (TrayGlyph::Listening, TrayLocale::ZhCn) => "Voltip · 正在听写",
-        (TrayGlyph::Listening, TrayLocale::En) => "Voltip · Listening",
-        (TrayGlyph::Processing, TrayLocale::ZhCn) => "Voltip · 正在处理",
-        (TrayGlyph::Processing, TrayLocale::En) => "Voltip · Processing",
+        (TrayGlyph::Idle, TrayLocale::ZhCn) => "瞬言",
+        (TrayGlyph::Idle, TrayLocale::En) => "ShunYan",
+        (TrayGlyph::Listening, TrayLocale::ZhCn) => "瞬言 · 正在听写",
+        (TrayGlyph::Listening, TrayLocale::En) => "ShunYan · Listening",
+        (TrayGlyph::Processing, TrayLocale::ZhCn) => "瞬言 · 正在处理",
+        (TrayGlyph::Processing, TrayLocale::En) => "ShunYan · Processing",
     }
 }
 
@@ -1046,8 +1047,8 @@ mod tests {
             assert!(!action.label(TrayLocale::En).chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{action:?}: no CJK in English");
         }
         assert_eq!(TrayAction::from_id("quit"), None, "only the tray's own ids");
-        assert_eq!(TrayAction::Quit.label(TrayLocale::ZhCn), "退出 Voltip");
-        assert_eq!(TrayAction::Open.label(TrayLocale::En), "Open Voltip");
+        assert_eq!(TrayAction::Quit.label(TrayLocale::ZhCn), "退出瞬言");
+        assert_eq!(TrayAction::Open.label(TrayLocale::En), "Open ShunYan");
         assert!(TrayAction::ALL.iter().all(|a| a.shown(true)));
         assert!(!TrayAction::CheckUpdate.shown(false));
         assert!(TrayAction::Quit.shown(false), "quit is always there");
@@ -1088,9 +1089,10 @@ mod tests {
             assert_eq!(TrayLocale::for_language(language), locale, "{language}");
         }
         assert_eq!(TrayLocale::default(), TrayLocale::ZhCn);
-        assert_eq!(tray_tooltip(TrayGlyph::Idle, TrayLocale::En), "Voltip");
-        assert_eq!(tray_tooltip(TrayGlyph::Listening, TrayLocale::ZhCn), "Voltip · 正在听写");
-        assert_eq!(tray_tooltip(TrayGlyph::Processing, TrayLocale::En), "Voltip · Processing");
+        assert_eq!(tray_tooltip(TrayGlyph::Idle, TrayLocale::ZhCn), "瞬言");
+        assert_eq!(tray_tooltip(TrayGlyph::Idle, TrayLocale::En), "ShunYan");
+        assert_eq!(tray_tooltip(TrayGlyph::Listening, TrayLocale::ZhCn), "瞬言 · 正在听写");
+        assert_eq!(tray_tooltip(TrayGlyph::Processing, TrayLocale::En), "ShunYan · Processing");
     }
 
     /// Regression (user report 2026-09-28): closing the window destroyed it while the prewarmed

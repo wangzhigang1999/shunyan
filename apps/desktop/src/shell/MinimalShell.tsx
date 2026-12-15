@@ -106,13 +106,16 @@ export function MinimalShell({ children, traySource }: MinimalShellProps) {
         navigate({ name: "settings", section: "privacy" });
       } else if (req === "settings") {
         navigate({ name: "settings", section: "hotkey" });
+      } else if (req === "update") {
+        navigate({ name: "settings", section: "about" });
+        void backend.invoke("update_check");
       } else if (typeof req === "object" && "navigate" in req) {
         if (req.navigate.startsWith("/history")) navigate({ name: "history" });
         else if (req.navigate.startsWith("/settings")) navigate({ name: "settings", section: "hotkey" });
         else navigate({ name: "home" });
       }
     },
-    [navigate],
+    [backend, navigate],
   );
   useTrayRequests(handleTray, traySource);
 
