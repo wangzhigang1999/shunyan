@@ -160,7 +160,7 @@ pub fn prepare_update(package: &[u8], entries: &Entries) -> Result<(), String> {
     let decoder = flate2::read::GzDecoder::new(package);
     tar::Archive::new(decoder).unpack(stage.path()).map_err(|e| format!("the verified update could not be staged: {e}"))?;
     validate_stage(stage.path())?;
-    let executable = stage.path().join("Voltip.app/Contents/MacOS/voltip-desktop");
+    let executable = stage.path().join("ShunYan.app/Contents/MacOS/voltip-desktop");
     let mut child = handoff::start_preinstall(&executable, Vec::<OsString>::new(), entries, &check, TIMEOUT).map_err(|e| e.to_string())?;
     let status = child.wait().map_err(|e| format!("the staged build could not finish: {e}"))?;
     if !status.success() {
@@ -171,11 +171,11 @@ pub fn prepare_update(package: &[u8], entries: &Entries) -> Result<(), String> {
 
 fn validate_stage(root: &Path) -> Result<(), String> {
     let top = fs::read_dir(root).map_err(|e| e.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
-    if top.len() != 1 || top[0].file_name() != "Voltip.app" || !top[0].file_type().map_err(|e| e.to_string())?.is_dir() {
+    if top.len() != 1 || top[0].file_name() != "ShunYan.app" || !top[0].file_type().map_err(|e| e.to_string())?.is_dir() {
         let names = top.iter().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
-        return Err(format!("the verified update does not contain exactly one Voltip.app (found {names:?})"));
+        return Err(format!("the verified update does not contain exactly one ShunYan.app (found {names:?})"));
     }
-    let executable = root.join("Voltip.app/Contents/MacOS/voltip-desktop");
+    let executable = root.join("ShunYan.app/Contents/MacOS/voltip-desktop");
     if !fs::symlink_metadata(&executable).map_err(|e| format!("the staged executable is missing: {e}"))?.file_type().is_file() {
         return Err("the staged executable is not a regular file".into());
     }
