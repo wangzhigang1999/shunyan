@@ -45,6 +45,7 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.98.0
           targets: ${{ matrix.target }}
 
       - name: Cache Cargo dependencies
@@ -94,14 +95,40 @@ jobs:
       - name: Build macOS ARM64 DMG
         if: matrix.platform == 'macos-arm64'
         shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
         run: |
           set -euo pipefail
+
+          extra_args=()
+          if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            echo "Developer ID signing enabled (${APPLE_SIGNING_IDENTITY})"
+            extra_args+=(--config '{"bundle":{"macOS":{"signingIdentity":null,"hardenedRuntime":true}}}')
+            if [ -n "${APPLE_API_KEY_CONTENT:-}" ] && [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then
+              umask 077
+              key_dir="$RUNNER_TEMP/apple-keys"
+              mkdir -p "$key_dir"
+              key_path="$key_dir/AuthKey_${APPLE_API_KEY}.p8"
+              printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$key_path"
+              export APPLE_API_KEY_PATH="$key_path"
+              echo "Apple Notarization enabled via ASC API Key ${APPLE_API_KEY}"
+            fi
+          else
+            echo "APPLE_CERTIFICATE not set; building with ad-hoc signing (-)"
+          fi
+
           # Retry DMG creation up to 3 times to ride out transient hdiutil "Resource busy" flakes on GitHub runners.
           for attempt in 1 2 3; do
             if pnpm --filter @voltip/desktop tauri build \
               --ci \
               --target aarch64-apple-darwin \
-              --bundles dmg; then
+              --bundles dmg \
+              "${extra_args[@]}"; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
