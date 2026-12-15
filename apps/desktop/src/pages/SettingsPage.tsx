@@ -1072,9 +1072,9 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                     )}
                   </div>
                   <p className="mt-0.5 text-[12px] text-fg-muted">
-                    {update.state === "disabled" && "当前为本地开发构建，发布版将自动连接 GitHub Releases。"}
-                    {update.state === "idle" && "从 GitHub Releases 检查并验证签名后安全更新。"}
-                    {update.state === "checking" && "正在检查 GitHub 新版本…"}
+                    {update.state === "disabled" && "当前为本地开发构建，发布版将自动连接国内 OSS 镜像检查更新。"}
+                    {update.state === "idle" && "优先通过国内 OSS 镜像检查并验证签名后安全更新（GitHub 自动兜底）。"}
+                    {update.state === "checking" && "正在检查新版本…"}
                     {update.state === "up_to_date" && `已是最新版本（v${update.version}）。`}
                     {update.state === "available" && `发现新版本 v${update.version}，点击右侧即可下载安装。`}
                     {update.state === "downloading" &&
