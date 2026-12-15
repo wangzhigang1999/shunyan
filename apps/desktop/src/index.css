@@ -2,10 +2,235 @@
 @import "../../../packages/ui/src/tokens.css";
 @source "../../../packages/ui/src";
 
+/* 瞬言 (ShunYan) design tokens: 极简黑白 (Monochrome Ink) — Light & Dark modes.
+ * Overrides both `:root[data-theme]` AND subtree `[data-theme]` so floating pills and toasts
+ * always share the same crisp monochrome palette with zero cobalt-blue leakage. */
+@theme inline {
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-full: 9999px;
+
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 4px 12px -4px rgb(0 0 0 / 0.05);
+  --shadow-md: 0 6px 20px -6px rgb(0 0 0 / 0.1), 0 2px 6px 0 rgb(0 0 0 / 0.04);
+
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-copper: var(--copper);
+  --color-copper-soft: var(--copper-soft);
+  --color-copper-text: var(--copper-text);
+  --color-ink-btn: var(--ink-btn);
+  --color-ink-btn-fg: var(--ink-btn-fg);
+  --color-bar-muted: var(--bar-muted);
+  --color-switch-thumb: var(--switch-thumb);
+}
+
+/* ============================================================================
+ * 极简黑白 · Monochrome Ink (Light & Dark)
+ * ========================================================================== */
+:root,
+:root[data-theme="glass"],
+:root[data-theme="light"],
+:root[data-theme="warm"],
+[data-theme="glass"],
+[data-theme="light"],
+[data-theme="warm"] {
+  color-scheme: light;
+  --canvas: #fafafa;
+  --canvas-image: none;
+  --surface: #ffffff;
+  --inset: #f2f2f3;
+  --inset2: #e7e7ea;
+  --border: #e4e4e7;
+  --border-strong: #d1d1d6;
+  --fg: #141416;
+  --fg-muted: #52525b;
+  --fg-subtle: #666670;
+  --primary: #18181b;
+  --primary-fg: #ffffff;
+  --accent: #18181b;
+  --accent-fg: #ffffff;
+  --accent-soft: #f0f0f2;
+  --accent-text: #18181b;
+  --accent-text-hover: #000000;
+  --copper: #18181b;
+  --copper-soft: #f0f0f2;
+  --copper-text: #18181b;
+  --ink-btn: #18181b;
+  --ink-btn-fg: #ffffff;
+  --bar-muted: #d4d4d8;
+  --switch-thumb: #ffffff;
+  --thumb: #ffffff;
+  --ok: #1f8a58;
+  --ok-soft: #e9f6ef;
+  --ok-text: #186d45;
+  --danger: #cf3636;
+  --danger-soft: #fdecec;
+  --warning: #b36b12;
+  --warning-soft: #fbf3e4;
+  --keycap-bg: #ffffff;
+  --keycap-border: #d4d4d8;
+  --panel: #ffffff;
+  --panel-edge: #e4e4e7;
+  --raised: #ffffff;
+  --raised-edge: #e4e4e7;
+  --panel-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.03), 0 6px 18px -10px rgb(0 0 0 / 0.06);
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.06);
+  --pill-bg: #151517;
+  --pill-border: #303036;
+  --pill-fg: #f8f8fa;
+  --pill-muted: #a1a1aa;
+  --wave: #d4d4d8;
+  --r-panel: 14px;
+  --r-control: 10px;
+  --r-row: 10px;
+}
+
+:root[data-theme="glass_dark"],
+:root[data-theme="dark"],
+:root[data-theme="graphite"],
+[data-theme="glass_dark"],
+[data-theme="dark"],
+[data-theme="graphite"] {
+  color-scheme: dark;
+  --canvas: #0b0b0c;
+  --canvas-image: none;
+  --surface: #141416;
+  --inset: #1d1d20;
+  --inset2: #27272b;
+  --border: #252529;
+  --border-strong: #3a3a40;
+  --fg: #f4f4f5;
+  --fg-muted: #a8a8b3;
+  --fg-subtle: #8b8b96;
+  --primary: #f4f4f5;
+  --primary-fg: #0b0b0c;
+  --accent: #f4f4f5;
+  --accent-fg: #0b0b0c;
+  --accent-soft: rgb(244 244 245 / 0.11);
+  --accent-text: #f4f4f5;
+  --accent-text-hover: #ffffff;
+  --copper: #f4f4f5;
+  --copper-soft: rgb(244 244 245 / 0.11);
+  --copper-text: #f4f4f5;
+  --ink-btn: #f4f4f5;
+  --ink-btn-fg: #0b0b0c;
+  --bar-muted: #3f3f46;
+  --switch-thumb: #0b0b0c;
+  --thumb: #0b0b0c;
+  --ok: #3ec284;
+  --ok-soft: rgb(62 194 132 / 0.14);
+  --ok-text: #5cd69d;
+  --danger: #e55e5e;
+  --danger-soft: rgb(229 94 94 / 0.15);
+  --warning: #e09f42;
+  --warning-soft: rgb(224 159 66 / 0.15);
+  --keycap-bg: #1e1e22;
+  --keycap-border: #36363d;
+  --panel: #141416;
+  --panel-edge: #252529;
+  --raised: #1c1c20;
+  --raised-edge: #323238;
+  --panel-shadow: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 8px 20px -12px rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 16px 36px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --pill-bg: #151517;
+  --pill-border: #303036;
+  --pill-fg: #f8f8fa;
+  --pill-muted: #a1a1aa;
+  --wave: #d4d4d8;
+  --r-panel: 14px;
+  --r-control: 10px;
+  --r-row: 10px;
+}
+
+/* ============================================================================
+ * Floating surfaces (Alt-key overlay pill & toasts): high-contrast monochrome capsule.
+ * ========================================================================== */
+[data-voltip-floating],
+[data-voltip-floating] [data-theme] {
+  --pill-bg: #151517;
+  --pill-border: #323238;
+  --pill-fg: #f7f7f9;
+  --pill-muted: #a6a6b0;
+  --wave: #d4d4dc;
+  --primary: #f4f4f5;
+  --primary-fg: #151517;
+  --accent: #f4f4f5;
+  --accent-fg: #151517;
+  --accent-soft: rgb(244 244 245 / 0.16);
+  --accent-text: #f4f4f5;
+  --inset: #242429;
+  --border: #323238;
+  --raised: #1c1c20;
+  --raised-edge: #323238;
+  --fg: #f7f7f9;
+  --fg-muted: #a6a6b0;
+  --ok: #3ec284;
+  --danger: #e55e5e;
+  --warning: #e09f42;
+  --shadow-pill: 0 14px 36px -4px rgb(0 0 0 / 0.45), 0 2px 8px 0 rgb(0 0 0 / 0.24);
+}
+
 html,
 body,
 #root {
   height: 100%;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.voltip-canvas {
+  background-color: var(--canvas);
+}
+
+.voltip-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--panel-shadow);
+}
+
+.voltip-keycap {
+  background-color: var(--keycap-bg);
+  border: 1px solid var(--keycap-border);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+}
+
+/* Main scroll area: stable gutter eliminates 5px jump between tabs; clean arrowless WebKit thumb */
+.voltip-scroll {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  scrollbar-gutter: stable;
+}
+
+.voltip-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.voltip-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.voltip-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.voltip-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  background-color: color-mix(in srgb, var(--fg-muted) 28%, transparent);
+  border-radius: 9999px;
+}
+
+.voltip-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--fg-muted) 48%, transparent);
 }
 
 /* The overlay window is transparent; only the pill paints. */

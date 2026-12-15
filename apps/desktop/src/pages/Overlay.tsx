@@ -398,6 +398,7 @@ export function Overlay({ state }: OverlayProps) {
   const drag = usePillDrag(backend);
   return (
     <div
+      data-voltip-floating=""
       className={[
         "h-full",
         drag.movable ? "touch-none [&_[data-testid='overlay-window']>*]:cursor-grab" : "",
@@ -443,9 +444,6 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const view = hold && blankNow && !paintsNothing(lastPainted) ? lastPainted : live;
   const current = view.current;
   const dictation = view.dictation;
-  // The pill's mode tag names where the audio goes: a remote provider or the local model.
-  const asrMode =
-    uiState.engines.asr_provider === "local" ? t("overlay.live.local") : t("overlay.live.cloud");
   const pill = current === LIVE_STATE ? pillStateFor(dictation.phase) : undefined;
   const listening = pill !== undefined && dictation.phase.phase === "listening";
   // While the recorder is open the core broadcasts its levels through the same meter channel.
@@ -652,10 +650,8 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
               : phase.stage === "finalizing" ||
                   (phase.stage === "commanding" && (phase.preview ?? "").length > 0)
                 ? label.text
-                : asrMode
-            : phase.phase === "listening"
-              ? asrMode
-              : undefined
+                : ""
+            : ""
         }
         // docs/dictation.md §18.6: the scene the take runs under, next to the mode tag.
         scene={

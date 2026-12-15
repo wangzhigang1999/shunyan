@@ -194,6 +194,7 @@ export function pillCaption(state: PillState, t: TFunction): string {
 }
 
 function ModeTag({ children }: { children: string }) {
+  if (children.trim().length === 0) return null;
   return (
     <span className="mono rounded-6 bg-inset px-1.5 py-0.5 text-[10px] text-fg-muted">
       {children}

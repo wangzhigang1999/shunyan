@@ -4,7 +4,6 @@ import {
   type FeatureShell,
   FeatureShellProvider,
   I18nProvider,
-  useBackend,
   useT,
   useUiState,
 } from "@voltip/ui";
@@ -16,26 +15,14 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { AppearanceProvider } from "./app/appearance";
-import { FeedbackDraftProvider } from "./app/feedback-draft";
-import { type Route, RouterProvider, isDialogRoute, routePath, useRouter } from "./app/router";
-import {
-  type SettingsWindowHost,
-  tauriSettingsWindowHost,
-  useSettingsWindowSupported,
-} from "./app/settings-window";
+import { type Route, RouterProvider, routePath, useRouter } from "./app/router";
+import type { SettingsWindowHost } from "./app/settings-window";
 import { ShellProvider, useShell } from "./app/shell-context";
 import type { TrayRequestSource } from "./app/tray-requests";
-import { Devices } from "./pages/Devices";
-import { Dictionary } from "./pages/Dictionary";
-import { FeedbackDialog } from "./pages/Feedback";
-import { History } from "./pages/History";
-import { Home } from "./pages/Home";
+import { HistoryPage } from "./pages/HistoryPage";
 import { NotFound } from "./pages/NotFound";
-import { Onboarding } from "./pages/Onboarding";
-import { AiModels, SpeechModels } from "./pages/Models";
 import {
   LIVE_STATE,
   BLANK_STATE,
@@ -44,14 +31,10 @@ import {
   isOverlayWindowState,
   LEARNED_STATE,
 } from "./pages/Overlay";
-import { Rules } from "./pages/Rules";
-import { SettingsDialog } from "./pages/settings/SettingsDialog";
-import { SettingsWindow } from "./pages/settings/SettingsWindow";
-import { Usage } from "./pages/Usage";
-import { Shell } from "./shell/Shell";
+import { OverviewPage } from "./pages/OverviewPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { MinimalShell } from "./shell/MinimalShell";
 
-/** The pill spec sheet and the single sample pills run on made-up values: `pnpm dev` only.
- *  `import.meta.env.DEV` is a build-time constant, so a release build drops the import. */
 const OverlaySheet = import.meta.env.DEV ? lazy(() => import("./pages/OverlaySheet")) : undefined;
 
 function OverlayPreview({ state }: { state?: string }) {
@@ -71,149 +54,46 @@ function OverlayPreview({ state }: { state?: string }) {
 
 export interface AppProps {
   backend: Backend;
-  /** Memory routing for tests; the real app reads `window.location`. */
   initialPath?: string;
-  /** The OS / webview language `settings.locale = "system"` follows; defaults to `navigator.language`. */
   systemLanguage?: string;
-  /** The tray menu's requests; defaults to the desktop shell's `voltip://tray` event. */
   traySource?: TrayRequestSource;
-  /** The window 设置's own window runs in (docs/frontend.md §4); defaults to the Tauri window,
-   *  `null` outside one. Tests hand in a fake. */
   settingsWindowHost?: SettingsWindowHost | null;
 }
 
-/** `/settings/:section` and `/feedback` are modals over the last page that was not a dialog
- *  (`background`), so the page beneath stays mounted; it is inert and hidden from assistive tech
- *  while the dialog is open. Where the shell can (Windows, Linux), `/settings/:section` opens 设置
- *  in a window of its own instead and the main window stays on `background` (docs/frontend.md §4,
- *  user request 2026-12-02); if the shell cannot open it, 设置 is the dialog from then on. */
-function Routes() {
-  const { route, background, navigate } = useRouter();
-  const { backend } = useBackend();
-  const t = useT();
-  const supported = useSettingsWindowSupported(backend);
-  const [failed, setFailed] = useState(false);
-  const toWindow = supported && !failed && route.name === "settings" ? route.section : undefined;
-  const title = t("settings.windowTitle");
-  useEffect(() => {
-    if (toWindow === undefined) return;
-    navigate(background, { replace: true });
-    const asDialog = () => {
-      setFailed(true);
-      navigate({ name: "settings", section: toWindow });
-    };
-    backend.openSettingsWindow(toWindow, title).then((opened) => {
-      if (!opened) asDialog();
-    }, asDialog);
-  }, [toWindow, background, navigate, backend, title]);
-  if (toWindow !== undefined) return <Page route={background} />;
-  // That window's route is drawn by `Frame`, never in the main window.
-  if (route.name === "settings_window") return null;
-  if (!isDialogRoute(route)) return <Page route={route} />;
-  return (
-    <>
-      <div inert aria-hidden="true" data-testid="page-background">
-        <Page route={background} />
-      </div>
-      {route.name === "settings" ? <SettingsDialog section={route.section} /> : <FeedbackDialog />}
-    </>
-  );
-}
-
-function Page({
-  route,
-}: {
-  route: Exclude<Route, { name: "settings" | "settings_window" | "feedback" }>;
-}) {
+function ActivePage({ route }: { route: Route }) {
   switch (route.name) {
-    case "home":
-      return <Home />;
     case "history":
-      return <History initialFilter={route.filter} />;
-    case "dictionary":
-      return <Dictionary openSuggestions={route.view === "suggestions"} />;
-    case "rules":
-      return <Rules compose={route.compose === true} />;
-    case "devices":
-      return <Devices />;
-    case "usage":
-      return <Usage />;
+      return <HistoryPage />;
+    case "settings":
+    case "settings_window":
+      return <SettingsPage initialSection={route.section} />;
     case "speech":
-      // A new section (a notice's 下载本机模型) opens its drawer even when the page is showing.
-      return <SpeechModels key={route.section ?? ""} section={route.section} />;
     case "ai":
-      return <AiModels section={route.section} />;
-    case "onboarding":
-      return <Onboarding step={route.step} />;
+      return <SettingsPage initialSection="service" />;
     case "overlay":
       return <OverlayPreview state={route.state} />;
-    case "notfound":
-      return <NotFound path={route.path} />;
+    default:
+      return <OverviewPage />;
   }
 }
 
-/** Turns core events into toasts; identity-changed banners live on the devices page. */
 function EventToasts({ onEvent }: { onEvent: (fn: (e: UiEvent) => void) => void }) {
   const shell = useShell();
   const t = useT();
-  const state = useUiState();
-  const devices = useRef(state.devices);
-  useEffect(() => {
-    devices.current = state.devices;
-  }, [state.devices]);
   useEffect(() => {
     onEvent((event) => {
-      switch (event.type) {
-        case "error":
-          shell.toast({
-            message: t("app.error", { message: coreMessageText(event.message) }),
-            duration: 5000,
-            tone: "danger",
-          });
-          break;
-        case "trusted":
-          shell.toast({ message: t("app.trusted", { name: event.name }), duration: 3000 });
-          break;
-        case "unpaired":
-          shell.toast({ message: t("app.unpaired", { name: event.name }), duration: 5000 });
-          break;
-        case "message": {
-          const from =
-            devices.current.find((d) => d.device.public_key === event.from)?.device.name ??
-            t("app.unknownDevice");
-          shell.toast({ message: t("app.message", { from, body: event.body }), duration: 5000 });
-          break;
-        }
-        case "identity_changed":
-          shell.toast({
-            message: t("app.identityChanged", { name: event.previous.name }),
-            duration: 5000,
-            tone: "danger",
-          });
-          break;
-        case "state":
-        case "identity":
-        case "settings":
-        case "relay":
-        case "pairing":
-        case "devices":
-        case "hotkey":
-        case "dictation":
-        case "history":
-        case "engines":
-        case "update":
-        case "models":
-        case "dictionary":
-        case "rules":
-          break;
+      if (event.type === "error") {
+        shell.toast({
+          message: t("app.error", { message: coreMessageText(event.message) }),
+          duration: 5000,
+          tone: "danger",
+        });
       }
     });
   }, [onEvent, shell, t]);
   return null;
 }
 
-/** The UI language is the core's `settings.locale` (shared by the main window, the pill window
- *  and the phone); `system` follows the webview language. `<html lang>` follows the resolution. */
 function LocaleProvider({
   systemLanguage,
   children,
@@ -235,7 +115,6 @@ export function App({
   initialPath,
   systemLanguage,
   traySource,
-  settingsWindowHost,
 }: AppProps) {
   const handler = useRef<((e: UiEvent) => void) | undefined>(undefined);
   const onEvent = useCallback((event: UiEvent) => {
@@ -252,7 +131,7 @@ export function App({
             <FeatureShellBridge>
               <AppearanceProvider>
                 <EventToasts onEvent={register} />
-                <Frame traySource={traySource} settingsWindowHost={settingsWindowHost} />
+                <Frame traySource={traySource} />
               </AppearanceProvider>
             </FeatureShellBridge>
           </ShellProvider>
@@ -262,8 +141,6 @@ export function App({
   );
 }
 
-/** The shared features (`@voltip/ui`: provider cards, presets) report through the shell's toasts
- *  and confirmation dialog. */
 function FeatureShellBridge({ children }: { children: ReactNode }) {
   const shell = useShell();
   const feature = useMemo<FeatureShell>(
@@ -282,23 +159,11 @@ function FeatureShellBridge({ children }: { children: ReactNode }) {
   return <FeatureShellProvider shell={feature}>{children}</FeatureShellProvider>;
 }
 
-/** The overlay window has no chrome, 设置's own window only the settings; every other route lives
- *  inside the shell. */
-function Frame({
-  traySource,
-  settingsWindowHost,
-}: {
-  traySource?: TrayRequestSource;
-  settingsWindowHost?: SettingsWindowHost | null;
-}) {
+function Frame({ traySource }: { traySource?: TrayRequestSource }) {
   const { route } = useRouter();
-  const host = useMemo(
-    () => (settingsWindowHost === undefined ? tauriSettingsWindowHost() : settingsWindowHost),
-    [settingsWindowHost],
-  );
   const overlayWindow =
     route.name === "overlay" && route.state !== undefined && isOverlayWindowState(route.state);
-  // `body[data-window="overlay"]` makes the document background transparent so only the pill paints.
+
   useEffect(() => {
     if (!overlayWindow) return;
     document.body.dataset.window = "overlay";
@@ -306,6 +171,7 @@ function Frame({
       delete document.body.dataset.window;
     };
   }, [overlayWindow]);
+
   if (overlayWindow) {
     return route.state === LIVE_STATE ||
       route.state === BLANK_STATE ||
@@ -316,15 +182,10 @@ function Frame({
       <OverlayPreview state={route.state} />
     );
   }
-  if (route.name === "settings_window") {
-    return <SettingsWindow section={route.section} host={host} />;
-  }
-  // The 反馈 draft belongs to the main window: the overlay window never stages files.
+
   return (
-    <FeedbackDraftProvider>
-      <Shell traySource={traySource}>
-        <Routes />
-      </Shell>
-    </FeedbackDraftProvider>
+    <MinimalShell traySource={traySource}>
+      <ActivePage route={route} />
+    </MinimalShell>
   );
 }

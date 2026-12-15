@@ -199,20 +199,24 @@ impl UsageLedger {
     pub fn view(&self, now_ms: u64) -> LedgerView {
         let today = beijing_day_index(now_ms);
         let today_name = day_string(today);
-        let builtin = |r: &&Row| r.provider == ProviderId::Builtin && r.purpose != UsagePurpose::Preview;
+        let countable = |r: &&Row| {
+            r.provider != ProviderId::Builtin
+                && r.provider != ProviderId::Local
+                && r.purpose != UsagePurpose::Preview
+        };
         let days = (today - CHART_DAYS + 1..=today)
             .map(|index| {
                 let name = day_string(index);
                 let rows = self.days.iter().find(|d| d.day == name).map(|d| d.rows.as_slice()).unwrap_or_default();
-                let asr_ms: u64 = rows.iter().filter(builtin).filter(|r| r.service == ServiceKind::Asr).map(|r| r.amount).sum();
-                let refine = rows.iter().filter(builtin).filter(|r| r.service == ServiceKind::Llm).map(|r| r.amount).sum();
+                let asr_ms: u64 = rows.iter().filter(countable).filter(|r| r.service == ServiceKind::Asr).map(|r| r.amount).sum();
+                let refine = rows.iter().filter(countable).filter(|r| r.service == ServiceKind::Llm).map(|r| r.amount).sum();
                 UsageDayView { day: name, asr_seconds: seconds(asr_ms), refine }
             })
             .collect();
         let today_rows = self.days.iter().find(|d| d.day == today_name);
         let rows = today_rows.map(|d| d.rows.as_slice()).unwrap_or_default();
         let mut asr_origins: Vec<OriginUse> = Vec::new();
-        for row in rows.iter().filter(builtin).filter(|r| r.service == ServiceKind::Asr) {
+        for row in rows.iter().filter(countable).filter(|r| r.service == ServiceKind::Asr) {
             match asr_origins.iter_mut().find(|o| o.origin == row.origin) {
                 Some(o) => o.seconds += row.amount,
                 None => asr_origins.push(OriginUse { origin: row.origin.clone(), seconds: row.amount }),
@@ -223,7 +227,7 @@ impl UsageLedger {
         }
         asr_origins.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.origin.cmp(&b.origin)));
         let mut refine_purposes: Vec<PurposeUse> = Vec::new();
-        for row in rows.iter().filter(builtin).filter(|r| r.service == ServiceKind::Llm) {
+        for row in rows.iter().filter(countable).filter(|r| r.service == ServiceKind::Llm) {
             match refine_purposes.iter_mut().find(|p| p.purpose == row.purpose) {
                 Some(p) => p.count += row.amount,
                 None => refine_purposes.push(PurposeUse { purpose: row.purpose, count: row.amount }),
@@ -275,7 +279,10 @@ impl UsageLedger {
 /// model, recognition in seconds, most first within each service.
 fn other_providers<'a>(days: impl Iterator<Item = &'a Day>) -> Vec<ProviderUse> {
     let mut others: Vec<ProviderUse> = Vec::new();
-    for row in days.flat_map(|d| d.rows.iter()).filter(|r| r.provider != ProviderId::Builtin) {
+    for row in days
+        .flat_map(|d| d.rows.iter())
+        .filter(|r| r.provider != ProviderId::Builtin && r.provider != ProviderId::Local && r.purpose != UsagePurpose::Preview)
+    {
         match others.iter_mut().find(|o| o.provider == row.provider && o.service == row.service && o.model == row.model) {
             Some(o) => o.amount += row.amount,
             None => others.push(ProviderUse { provider: row.provider, service: row.service, model: row.model.clone(), amount: row.amount }),
@@ -313,11 +320,11 @@ mod tests {
     }
 
     fn asr(at_ms: u64, ms: u64, origin: UsageOrigin) -> UsageEvent {
-        event(at_ms, ProviderId::Builtin, ServiceKind::Asr, UsagePurpose::Take, ms, origin)
+        event(at_ms, ProviderId::Aliyun, ServiceKind::Asr, UsagePurpose::Take, ms, origin)
     }
 
     fn refine(at_ms: u64, purpose: UsagePurpose) -> UsageEvent {
-        event(at_ms, ProviderId::Builtin, ServiceKind::Llm, purpose, 1, UsageOrigin::ThisDevice)
+        event(at_ms, ProviderId::Aliyun, ServiceKind::Llm, purpose, 1, UsageOrigin::ThisDevice)
     }
 
     #[test]
@@ -330,31 +337,39 @@ mod tests {
         ledger.record(&refine(NOON, UsagePurpose::Refine));
         ledger.record(&refine(NOON, UsagePurpose::Refine));
         ledger.record(&refine(NOON, UsagePurpose::Edit));
-        ledger.record(&event(NOON, ProviderId::Aliyun, ServiceKind::Asr, UsagePurpose::Take, 125_000, UsageOrigin::ThisDevice));
+        // Builtin and Local usage must be excluded uniformly from 7-day, today, and monthly cloud stats.
+        ledger.record(&event(NOON, ProviderId::Builtin, ServiceKind::Asr, UsagePurpose::Take, 120_000, UsageOrigin::ThisDevice));
+        ledger.record(&event(NOON, ProviderId::Local, ServiceKind::Asr, UsagePurpose::Take, 180_000, UsageOrigin::ThisDevice));
         ledger.record(&event(NOON - 30 * DAY, ProviderId::Aliyun, ServiceKind::Asr, UsagePurpose::Take, 5_000, UsageOrigin::ThisDevice));
         ledger.record(&event(NOON, ProviderId::Openai, ServiceKind::Llm, UsagePurpose::Refine, 1, UsageOrigin::ThisDevice));
         let view = ledger.view(NOON);
         assert_eq!(view.days.len(), 7);
         assert_eq!((view.days[0].day.as_str(), view.days[6].day.as_str()), ("2026-10-21", "2026-10-27"));
-        assert_eq!((view.days[4].asr_seconds, view.days[6].asr_seconds, view.days[6].refine), (90, 92, 3), "only the built-in service");
+        assert_eq!((view.days[4].asr_seconds, view.days[6].asr_seconds, view.days[6].refine), (90, 92, 4), "cloud non-builtin non-local providers only");
+        let today_asr_from_others: u64 = view.others_today.iter().filter(|o| o.service == ServiceKind::Asr).map(|o| o.amount).sum();
+        let today_llm_from_others: u64 = view.others_today.iter().filter(|o| o.service == ServiceKind::Llm).map(|o| o.amount).sum();
+        assert_eq!(view.days[6].asr_seconds, today_asr_from_others, "7-day today bar must match today breakdown");
+        assert_eq!(view.days[6].refine, today_llm_from_others, "7-day today refine must match today breakdown");
         assert_eq!(
             view.asr_origins,
             [OriginUse { origin: UsageOrigin::ThisDevice, seconds: 62 }, OriginUse { origin: UsageOrigin::Phone { name: "Pixel 8".into() }, seconds: 30 }]
         );
-        assert_eq!(view.refine_purposes, [PurposeUse { purpose: UsagePurpose::Refine, count: 2 }, PurposeUse { purpose: UsagePurpose::Edit, count: 1 }]);
+        assert_eq!(view.refine_purposes, [PurposeUse { purpose: UsagePurpose::Refine, count: 3 }, PurposeUse { purpose: UsagePurpose::Edit, count: 1 }]);
         assert_eq!(
             view.others,
             [
-                ProviderUse { provider: ProviderId::Aliyun, service: ServiceKind::Asr, model: Some("m".into()), amount: 125 },
+                ProviderUse { provider: ProviderId::Aliyun, service: ServiceKind::Asr, model: Some("m".into()), amount: 182 },
+                ProviderUse { provider: ProviderId::Aliyun, service: ServiceKind::Llm, model: Some("m".into()), amount: 3 },
                 ProviderUse { provider: ProviderId::Openai, service: ServiceKind::Llm, model: Some("m".into()), amount: 1 },
             ],
-            "this month only: the 27th of September is last month"
+            "this month only: excludes Builtin, Local, and previous month"
         );
         ledger.record(&event(NOON - DAY, ProviderId::Openai, ServiceKind::Llm, UsagePurpose::Refine, 1, UsageOrigin::ThisDevice));
         assert_eq!(
             ledger.view(NOON).others_today,
             [
-                ProviderUse { provider: ProviderId::Aliyun, service: ServiceKind::Asr, model: Some("m".into()), amount: 125 },
+                ProviderUse { provider: ProviderId::Aliyun, service: ServiceKind::Asr, model: Some("m".into()), amount: 92 },
+                ProviderUse { provider: ProviderId::Aliyun, service: ServiceKind::Llm, model: Some("m".into()), amount: 3 },
                 ProviderUse { provider: ProviderId::Openai, service: ServiceKind::Llm, model: Some("m".into()), amount: 1 },
             ],
             "today only: yesterday's clean-up is not in it"

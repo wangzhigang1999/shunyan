@@ -79,9 +79,6 @@ voltip-asr.workspace = true
 voltip-cloud.workspace = true
 # The proxy every connection follows (docs/dictation.md §24).
 voltip-net.workspace = true
-# The home take's Home Assistant client (docs/dictation.md §36), over the same network.
-voltip-home.workspace = true
-voltip-asr-local.workspace = true
 voltip-audio.workspace = true
 voltip-core = { workspace = true, features = ["keyring"] }
 voltip-identity = { workspace = true, features = ["keyring"] }
@@ -97,21 +94,7 @@ voltip-focus = { path = "../../../crates/voltip-focus" }
 # The pill window kept above the other windows without the focus (docs/dictation.md §32).
 voltip-overlay = { path = "../../../crates/voltip-overlay" }
 voltip-refine.workspace = true
-# The local speech service's HTTP layer (docs/dictation.md §23.6).
-voltip-serve.workspace = true
-# Decoding the audio and video files the history imports, and `--transcribe-file`'s
-# (docs/dictation.md §31).
-voltip-media.workspace = true
-# The local MCP service's HTTP layer (docs/dictation.md §25).
-voltip-mcp.workspace = true
 voltip-tauri-bridge.workspace = true
-# Not used from Rust (voltip-asr-local → sherpa-onnx links it): named here for build order only.
-# build.rs stages the sherpa-onnx runtime that this crate's build script downloads and copies into
-# the profile directory, and Cargo runs a dependency's build script first only for an *immediate*
-# dependency with a `links` key (sherpa-onnx-sys has `links = "sherpa-onnx"`). Without this line a
-# fresh build raced it and lost whenever the download was slow (native Windows, 2026-09-26:
-# "resource path `resources\windows\onnxruntime_providers_shared.dll` doesn't exist").
-sherpa-onnx-sys.workspace = true
 
 # The tray (src/platform/tray.rs) exists where the shell is a background utility. Linux keeps the
 # base feature set: `tray-icon` there needs libayatana-appindicator at link time, and the Linux
@@ -207,9 +190,5 @@ zeroize.workspace = true
 [features]
 # Enabled by `tauri build`: serve the bundled frontend instead of the dev server URL.
 custom-protocol = ["tauri/custom-protocol"]
-# Local models on the GPU through Vulkan (Linux / Windows; macOS always has Metal). The packages
-# build with it (scripts/build-{linux,windows}-x64.sh); it needs the Vulkan SDK at build time, see
-# `voltip-asr-local`'s `vulkan` feature.
-gpu-vulkan = ["voltip-asr-local/vulkan"]
 # Builds the keychain pre-install harness (the `keychain_preinstall` bin above).
 keychain-harness = []

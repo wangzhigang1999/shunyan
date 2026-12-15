@@ -1,11 +1,8 @@
 import { Button, Dialog, floatingTheme, ToastViewport, useI18n } from "@voltip/ui";
 import { useAppearance } from "../app/appearance";
 import { useShell } from "../app/shell-context";
-import { UpdateDialog } from "../features/update/UpdateDialog";
 
-/** What a window's pages ask of the shell around them and the shell draws: the confirmation, the
- *  update dialog and the messages. The main window's shell and 设置's own window (docs/frontend.md
- *  §4) each draw their own. */
+/** Confirmation dialog and toast viewport shared by the desktop shell. */
 export function ShellOverlays() {
   const shell = useShell();
   const appearance = useAppearance();
@@ -35,17 +32,13 @@ export function ShellOverlays() {
         }>
         {shell.pending?.body}
       </Dialog>
-      <UpdateDialog
-        open={shell.updateOpen}
-        onClose={() => {
-          shell.setUpdateOpen(false);
-        }}
-      />
-      <ToastViewport
-        toasts={shell.toasts.toasts}
-        onDismiss={shell.toasts.dismiss}
-        theme={floatingTheme(appearance.resolvedTheme)}
-      />
+      <div data-voltip-floating="">
+        <ToastViewport
+          toasts={shell.toasts.toasts}
+          onDismiss={shell.toasts.dismiss}
+          theme={floatingTheme(appearance.resolvedTheme)}
+        />
+      </div>
     </>
   );
 }

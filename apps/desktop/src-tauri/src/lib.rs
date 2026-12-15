@@ -260,13 +260,6 @@ pub fn data_dir() -> std::path::PathBuf {
     directories::ProjectDirs::from("dev", "voltip", "Voltip").map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| std::env::temp_dir().join("voltip"))
 }
 
-/// The user's Home Assistant as the core reaches it (docs/dictation.md §36): `voltip-home`'s
-/// WebSocket client over the shell's `network` (`CoreConfig::network`), so an address on the local
-/// network is reached directly and any other through the proxy plan.
-pub fn home_client(network: &Arc<voltip_net::Network>) -> Arc<dyn voltip_core::home::HomeAssistant> {
-    Arc::new(voltip_home::HomeClient::new(Arc::clone(network)))
-}
-
 /// OS keychain store scoped to the current user (nothing is touched until the first read). A macOS
 /// release keeps its items in ones it created itself, starting from what the build before it
 /// handed over (`keychain_handoff`; docs/runbook.md 发布 · macOS 签名与钥匙串).
@@ -1894,16 +1887,6 @@ pub fn attach_bridge<R: Runtime>(
     let forwarding = bridge.clone();
     // A window that missed events gets the whole state (docs/dictation.md §33.2).
     tauri::async_runtime::spawn(async move { forwarding.forward(events, |ev| handle.emit(UI_EVENT_NAME, ev)).await });
-    // What the local models can run on (docs/dictation.md §10.6), off the UI thread: the first
-    // enumeration initialises the build's GPU backends.
-    {
-        let bridge = bridge.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            let machine = voltip_asr_local::hardware();
-            tracing::info!(cpu_threads = machine.cpu_threads, gpus = ?machine.gpus.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), "compute devices");
-            bridge.publish(UiEvent::Hardware(dictation::hardware_status(&machine)));
-        });
-    }
     // The global hotkey follows `Settings.hotkey`: registered now, re-registered on every change,
     // and reported back into the same state the webview reads.
     let registry = Arc::new(hotkey::HotkeyRegistry::default());
@@ -2205,7 +2188,7 @@ pub fn run() {
     };
     let action = args.action();
     // `--quit` and `--copy-last` only reach a running instance; they never start one.
-    let forward_only = matches!(action, cli::Action::Quit | cli::Action::CopyLast | cli::Action::LearnSelection);
+    let forward_only = matches!(action, cli::Action::Quit | cli::Action::CopyLast);
     let start_hidden = match &action {
         cli::Action::Gui { start_hidden, remote } => {
             if let Some(remote) = remote {
@@ -2215,7 +2198,7 @@ pub fn run() {
         }
         // Built like the GUI below so the single-instance plugin can hand `--quit` / `--copy-last`
         // to a running instance (and end this process); getting past `build` means there is none.
-        cli::Action::Quit | cli::Action::CopyLast | cli::Action::LearnSelection => true,
+        cli::Action::Quit | cli::Action::CopyLast => true,
         headless => {
             tracing::debug!(?headless, "headless action");
             // Unlocked handles: each write takes the lock briefly. Holding `stdout().lock()` across
@@ -2234,28 +2217,8 @@ pub fn run() {
     let mut config = CoreConfig::new(data_dir());
     config.client_version = format!("voltip/{APP_VERSION}");
     config.app_version = APP_VERSION.to_owned();
-    // docs/dictation.md §27: the usage card asks the built-in service for this device's day.
-    config.usage_probe = Some(Arc::new(voltip_cloud::HttpUsageProbe::new(&config.network)));
-    // docs/dictation.md §36: the home takes, 测试连接 and the name sync reach the user's Home
-    // Assistant, directly on the local network and through the proxy plan elsewhere.
-    config.home = Some(home_client(&config.network));
-    // The phones get this computer's history and settings and upload their own records
-    // (docs/dictation.md §20.8).
-    config.sync_role = voltip_core::sync::SyncRole::Computer;
-    // docs/dictation.md §23.6: the local speech service listens through the HTTP layer when it is
-    // switched on in the settings.
-    config.serve_host = Some(std::sync::Arc::new(voltip_serve::HttpHost));
-    // docs/dictation.md §25: the MCP service for the AI tools on this computer, likewise.
-    config.mcp_host = Some(std::sync::Arc::new(voltip_mcp::HttpHost));
-    // docs/dictation.md §31: the history imports audio and video files.
-    config.media_decoder = Some(Arc::new(voltip_media::Decoder));
-    // docs/dictation.md §4.6.1: the weekly automatic backup, and the backups' state in the settings.
-    config.auto_backup = true;
     let secrets = secret_store();
     let ports = dictation::production_ports(config.models_root.clone(), &config.network, secrets.clone());
-    // docs/pairing.md 「设备票据」: an official build shows its relay and the built-in service a
-    // ticket for this device.
-    config.tickets = voltip_cloud::access::device_tickets(&config.data_dir, secrets.clone(), &config.network, std::env::consts::OS);
     // docs/dictation.md §33.4: a window running interface code this program does not carry reloads.
     let guard = ui_guard::init(context.assets());
     let builder = build_app(tauri::Builder::default(), config, secrets, ShellOptions::PRODUCTION.hidden(start_hidden), ports);

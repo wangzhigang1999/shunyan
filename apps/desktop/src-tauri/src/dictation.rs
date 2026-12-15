@@ -18,7 +18,6 @@ use std::sync::Arc;
 use crate::audio::AudioHub;
 
 use parking_lot::Mutex;
-use voltip_asr_local::{LocalStreamingTranscriber, LocalTranscriber, ModelStore, VadSegmenterFactory};
 use voltip_audio::{Backend, CaptureSource, CpalBackend, LiveConsumer, LiveTapConfig, PcmConsumer, PcmStreamConfig, Recorder, RecorderConfig};
 pub use voltip_cloud::{
     ASR_TIMEOUT, BuiltinPresetText, HttpRefiner, HttpServiceProbe, HttpTranscriber, PROBE_TIMEOUT, REFINE_TIMEOUT, Unconfigured, builtin_preset_body,
@@ -564,71 +563,27 @@ impl Injector for NativeInjector {
     }
 }
 
-/// Clients for a resolved configuration. On-device recognition hands out the shared
-/// [`LocalTranscriber`] pointed at the selected model (the loaded recogniser survives settings
-/// changes that keep the model) with `vad_trim` applied (docs/dictation.md §12); the cloud services
-/// come from `voltip-cloud`, which reports a provider that is not ready, or a configuration the
-/// client refuses, on use. No ready clean-up provider means no refiner (the core then explains
-/// "润色未配置").
+/// Clients for a resolved cloud configuration (Alibaba Cloud DashScope or OpenAI-compatible).
 pub fn build_clients(
     engines: &ResolvedEngines,
-    local: &LocalTranscriber,
     network: &Arc<voltip_net::Network>,
 ) -> (Arc<dyn Transcriber>, Option<Arc<dyn Refiner>>) {
     let transcriber: Arc<dyn Transcriber> = if engines.is_local() {
-        let id = engines.local_model.as_ref().map_or(voltip_asr_local::DEFAULT_MODEL_ID, |m| m.id.as_str());
-        Arc::new(local.select(id).with_vad_trim(engines.vad_trim).with_compute(compute_of(engines)))
+        Arc::new(Unconfigured("当前精简版仅支持阿里云百炼云端语音识别，请在设置中配置百炼 API Key".into()))
     } else {
         voltip_cloud::remote_transcriber(engines, network)
     };
     (transcriber, voltip_cloud::refiner(engines, network))
 }
 
-/// Where the local recogniser runs, from `EngineSettings.local_device / local_gpu / local_threads`
-/// (docs/dictation.md §10.6).
-pub fn compute_of(engines: &ResolvedEngines) -> voltip_asr_local::Compute {
-    voltip_asr_local::Compute { device: engines.local_device, gpu: engines.local_gpu.clone(), threads: engines.local_threads.map(usize::from) }
-}
-
-/// The machine as the settings page shows it: the CPU's threads and the GPUs this build drives.
-pub fn hardware_status(machine: &voltip_asr_local::HardwareInfo) -> voltip_core::ui::HardwareStatus {
-    voltip_core::ui::HardwareStatus {
-        cpu_threads: u32::try_from(machine.cpu_threads).unwrap_or(u32::MAX),
-        gpus: machine
-            .gpus
-            .iter()
-            .map(|g| voltip_core::ui::GpuDevice {
-                name: g.name.clone(),
-                description: g.description.clone(),
-                kind: g.kind.clone(),
-                memory_mb: g.memory_total / (1024 * 1024),
-                integrated: g.integrated,
-            })
-            .collect(),
-    }
-}
-
-/// The factory the core calls at start and after every settings / secret change. It also
-/// records the injection mode and what the clipboard holds after a paste for the
-/// [`NativeInjector`] sharing `prefs`, hands the one
-/// [`LocalTranscriber`] (with its loaded recogniser) to every local-mode configuration, and — with
-/// a `store` — tells the model library whether the VAD is wanted (`vad_trim`, docs/dictation.md
-/// §12): it then rides along with the next model download, or is fetched right away in the
-/// background when the setting turns on later. A configuration for one take only
-/// (`for_one_take`, §30.4) gets its clients and changes neither.
-pub fn engine_factory(prefs: Arc<Mutex<InsertPrefs>>, local: LocalTranscriber, store: Option<ModelStore>, network: Arc<voltip_net::Network>) -> EngineFactory {
+/// The factory the core calls at start and after every settings / secret change.
+pub fn engine_factory(prefs: Arc<Mutex<InsertPrefs>>, network: Arc<voltip_net::Network>) -> EngineFactory {
     Arc::new(move |engines: &ResolvedEngines| {
         if engines.for_one_take {
-            return build_clients(engines, &local, &network);
+            return build_clients(engines, &network);
         }
         *prefs.lock() = InsertPrefs { mode: engines.inject, clipboard_after: engines.clipboard_after };
-        if let Some(store) = &store {
-            store.set_auxiliary_wanted(engines.vad_trim);
-            if engines.vad_trim && store.spawn_auxiliary_download() {
-                tracing::info!("vad_trim is on and the VAD model is missing; downloading it in the background");
-            }
-        }
-        build_clients(engines, &local, &network)
+        build_clients(engines, &network)
     })
 }
 
@@ -649,43 +604,31 @@ impl ShellPorts {
     }
 }
 
-/// Production wiring: cpal microphone, HTTP clients, the local model library under
-/// `models_root` (`CoreConfig::models_root`), the streaming preview over the same library,
-/// system clipboard + paste, the platform's foreground probe. The HTTP clients and the model
-/// downloads go through `network` (`CoreConfig::network`, docs/dictation.md §24); the
-/// remote-desktop portal's grant (§14.9) is kept in `secrets`, the system keychain.
-pub fn production_ports(models_root: PathBuf, network: &Arc<voltip_net::Network>, secrets: Arc<dyn SecretStore>) -> ShellPorts {
-    ports_with(Arc::new(CpalBackend::new()), Arc::new(AudioHub::default()), models_root, network, Arc::new(KeychainRestoreTokens::new(secrets)))
+/// Production wiring: cpal microphone, DashScope / OpenAI-compatible cloud clients, system
+/// clipboard + paste, and foreground window probe.
+pub fn production_ports(_models_root: PathBuf, network: &Arc<voltip_net::Network>, secrets: Arc<dyn SecretStore>) -> ShellPorts {
+    ports_with(Arc::new(CpalBackend::new()), Arc::new(AudioHub::default()), network, Arc::new(KeychainRestoreTokens::new(secrets)))
 }
 
-/// Wiring over any audio backend and hub (tests use `voltip_audio::FakeBackend`); the model
-/// library lives under `models_root`. The streaming transcriber is always plugged in: the core
-/// only opens it when 本地模型预览 (`local_preview`) is on and the streaming model is installed
-/// (docs/dictation.md §11, §11.10), and it loads nothing until then. A long take is cut where the Silero VAD hears a pause
-/// (§22); the first long take without the model fetches it.
-pub fn ports_with_backend(backend: Arc<dyn Backend + Send + Sync>, hub: Arc<AudioHub>, models_root: PathBuf, network: &Arc<voltip_net::Network>) -> ShellPorts {
-    ports_with(backend, hub, models_root, network, Arc::new(voltip_inject::MemoryRestoreTokens::new()))
+/// Wiring over any audio backend and hub.
+pub fn ports_with_backend(backend: Arc<dyn Backend + Send + Sync>, hub: Arc<AudioHub>, _models_root: PathBuf, network: &Arc<voltip_net::Network>) -> ShellPorts {
+    ports_with(backend, hub, network, Arc::new(voltip_inject::MemoryRestoreTokens::new()))
 }
 
-/// [`ports_with_backend`] keeping the remote-desktop portal's grant in `tokens`.
 fn ports_with(
     backend: Arc<dyn Backend + Send + Sync>,
     hub: Arc<AudioHub>,
-    models_root: PathBuf,
     network: &Arc<voltip_net::Network>,
     tokens: Arc<dyn RestoreTokens>,
 ) -> ShellPorts {
     let prefs = InsertPrefs::shared(InjectMode::default());
-    let store = ModelStore::new(models_root).with_network(network);
-    // One folder for every part of the library: a move switches them all (docs/dictation.md §10.9).
-    let root = store.shared_root();
     let dictation = DictationPorts {
         audio: Arc::new(RecorderAudioSource::with_backend(backend, hub.clone())),
         injector: Arc::new(NativeInjector::system(prefs.clone(), tokens)),
-        factory: engine_factory(prefs, LocalTranscriber::new(root.clone()), Some(store.clone()), Arc::clone(network)),
-        segmenter: Some(Arc::new(VadSegmenterFactory::new(root.clone(), Some(store.clone())))),
-        models: Some(Arc::new(store)),
-        streaming: Some(Arc::new(LocalStreamingTranscriber::new(root))),
+        factory: engine_factory(prefs, Arc::clone(network)),
+        segmenter: None,
+        models: None,
+        streaming: None,
         probe: Some(Arc::new(crate::platform::PlatformProbe::new())),
         service_probe: Some(Arc::new(HttpServiceProbe::new(network))),
     };

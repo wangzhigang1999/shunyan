@@ -83,7 +83,7 @@ describe("tauri window configuration", () => {
     const mac = readJson("tauri.macos.conf.json");
     expect(Object.keys(mac.bundle ?? {})).toEqual(["macOS"]);
     const win = readJson("tauri.windows.conf.json");
-    expect(new Set(Object.keys(win.bundle ?? {}))).toEqual(new Set(["resources", "windows"]));
+    expect(Object.keys(win.bundle ?? {})).toEqual(["windows"]);
     for (const raw of [mac, win]) {
       expect(raw.build).toBeUndefined();
       expect(raw.productName).toBeUndefined();
