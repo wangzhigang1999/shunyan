@@ -2,12 +2,8 @@
  * any subtree) swaps the palette. Components must only ever reference these variables through the Tailwind utilities
  * declared in `@theme inline` below — no hex literals in TSX. */
 
-/* Self-hosted fonts (fontsource variable builds): the app must look the same offline and behind a
- * firewall, so nothing is fetched from Google Fonts. Latin comes from Instrument Sans, mono from
- * JetBrains Mono, CJK from Noto Sans SC (unicode-range split, only the chunks a page uses load). */
-@import "@fontsource-variable/instrument-sans/index.css";
-@import "@fontsource-variable/jetbrains-mono/index.css";
-@import "@fontsource-variable/noto-sans-sc/index.css";
+/* Native system fonts (PingFang SC on macOS, Microsoft YaHei UI / Segoe UI on Windows,
+ * Cascadia Mono / SFMono-Regular for monospace): zero bundled .woff2 weight, crisp OS rendering. */
 
 /* 澄空 · 玻璃 (the default since 0.1.1, Penpot 「澄空 Glass · Voltip」 board 01–05): white glass over
  * an aurora canvas. The roles are the opaque colours text is checked against; the glass itself

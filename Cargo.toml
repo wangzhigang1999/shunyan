@@ -37,7 +37,7 @@ license = "AGPL-3.0-or-later"
 # Not on crates.io: the crates ship inside the apps. Also lets cargo-deny and cargo-about tell them
 # from third-party code ([licenses.private] / [private]).
 publish = false
-repository = "https://github.com/sunerpy/voltip"
+repository = "https://github.com/wangzhigang1999/shunyan"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -71,10 +71,6 @@ directories = "=6.0.0"
 # zwp_virtual_keyboard_v1 backend (Linux only) as the in-process tail of the Wayland paste chain
 # (docs/dictation.md §14); voltip-inject picks exactly one of the two Linux connections per call.
 enigo = { version = "=0.6.1", features = ["wayland"] }
-# Traditional ↔ Simplified Chinese for the recogniser's text (docs/dictation.md §17): pure-Rust
-# OpenCC, Apache-2.0, dictionaries compiled at build time and embedded (≈ 2.3 MB). Default features
-# = both directions (`s2t-conversion`, `t2s-conversion`); the Japanese tables stay out.
-ferrous-opencc = "=0.4.0"
 # Free space on the models' file system before a download (docs/dictation.md §10): statvfs through
 # rustix, GetDiskFreeSpaceExW through windows-sys, both already in the graph. No async features.
 # 豆包语音's gzip-compressed frames (crates/voltip-asr, docs/dictation.md §3.15); already in the
@@ -120,10 +116,6 @@ rusqlite = { version = "=0.41.1", features = ["bundled"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_bytes = "=0.11.19"
 serde_json = "=1.0.154"
-# Echo cancellation for mixed recording (docs/dictation.md §22.6): a pure-Rust port of WebRTC's audio
-# processing (AEC3), so no C toolchain and the same code on every target. Chosen over `aec3` on
-# measured cancellation and dependencies (docs/acceptance/audio/echo-cancel-2026-10-01.md).
-sonora = { version = "=0.2.0", default-features = false }
 sha2 = "=0.11.1"
 # Tencent Cloud's and iFlytek's HMAC-SHA1 request signatures (crates/voltip-asr, docs/dictation.md
 # §3.15); already in the graph, with the same `digest` as `sha2`.
@@ -192,24 +184,12 @@ voltip-inject = { path = "crates/voltip-inject" }
 [profile.dev.package.libsqlite3-sys]
 opt-level = 3
 
-# The echo canceller's signal processing (sonora, docs/dictation.md §22.6) is optimised in dev builds
-# too: the mixed recording's tests run it over tens of seconds of audio.
-[profile.dev.package.sonora]
-opt-level = 3
-[profile.dev.package.sonora-aec3]
-opt-level = 3
-[profile.dev.package.sonora-common-audio]
-opt-level = 3
-[profile.dev.package.sonora-fft]
-opt-level = 3
-[profile.dev.package.sonora-simd]
-opt-level = 3
-# Opus (docs/dictation.md §20.1, §26.2): the long recordings' kept copies are encoded in dev
-# builds too, and the tests encode minutes of audio.
 [profile.dev.package.opus-rs]
 opt-level = 3
 
 [profile.release]
-lto = "thin"
+opt-level = "z"
+lto = "fat"
 codegen-units = 1
-strip = "symbols"
+strip = true
+panic = "abort"

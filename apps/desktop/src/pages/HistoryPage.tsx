@@ -1,15 +1,41 @@
 import {
   type HistoryEntry,
+  type HomeStats,
+  emptyHomeStats,
   formatCount,
   formatDateTime,
   formatDuration,
   groupByDay,
+  homeStats,
+  startOfDay,
+  statsBoundaries,
 } from "@voltip/shared";
 import { Icon, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShell } from "../app/shell-context";
 import { CopyButton } from "../components/Controls";
-import { useHomeStats } from "../features/history/useHomeStats";
+
+function useHomeStats(now: number): HomeStats {
+  const { backend } = useBackend();
+  const { history_total: total, history_recent: recent } = useUiState();
+  const newest = recent[0]?.id;
+  const day = startOfDay(now);
+  const [stats, setStats] = useState<HomeStats>(emptyHomeStats);
+  useEffect(() => {
+    let live = true;
+    const boundaries = statsBoundaries(day);
+    backend.historyStats(boundaries).then(
+      (answer) => {
+        if (live) setStats(homeStats(answer, boundaries, day));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [backend, total, newest, day]);
+  return stats;
+}
 
 const PAGE_SIZE = 30;
 

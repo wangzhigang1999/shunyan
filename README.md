@@ -6,9 +6,9 @@
 
 **按住快捷键说话，松手即上屏。专为阿里云百炼打造的极简桌面语音输入工具。**
 
-[![Build & Release](https://github.com/wangzhigang1999/voltip/actions/workflows/release.yml/badge.svg)](https://github.com/wangzhigang1999/voltip/actions/workflows/release.yml)
-[![Latest Release](https://img.shields.io/github/v/release/wangzhigang1999/voltip?include_prereleases&label=download&color=18181b)](https://github.com/wangzhigang1999/voltip/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20macOS%20ARM64-18181b)](https://github.com/wangzhigang1999/voltip/releases/latest)
+[![Build & Release](https://github.com/wangzhigang1999/shunyan/actions/workflows/release.yml/badge.svg)](https://github.com/wangzhigang1999/shunyan/actions/workflows/release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/wangzhigang1999/shunyan?include_prereleases&label=download&color=18181b)](https://github.com/wangzhigang1999/shunyan/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20macOS%20ARM64-18181b)](https://github.com/wangzhigang1999/shunyan/releases/latest)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-52525b)](./LICENSE)
 
 [下载安装](#下载安装) · [快速开始](#快速开始) · [核心特性](#核心特性) · [本地构建](#本地构建) · [开源协议](#致谢与开源协议)
@@ -49,7 +49,7 @@
 
 ## 下载安装
 
-前往 [**Releases 页面**](https://github.com/wangzhigang1999/voltip/releases/latest) 直接下载最新版本：
+前往 [**Releases 页面**](https://github.com/wangzhigang1999/shunyan/releases/latest) 直接下载最新版本：
 
 | 平台 | 文件 | 说明 |
 | :--- | :--- | :--- |

@@ -23,9 +23,9 @@ describe("offline assets", () => {
     expect(csp).not.toContain("googleapis");
   });
 
-  it("regression: the shared tokens bundle the three design families", () => {
+  it("uses native system fonts instead of bundling multi-megabyte fontsource webfont assets", () => {
     const tokens = readFileSync(resolve(here, "../../packages/ui/src/tokens.css"), "utf8");
-    for (const family of ["instrument-sans", "jetbrains-mono", "noto-sans-sc"])
-      expect(tokens).toContain(`@import "@fontsource-variable/${family}/index.css";`);
+    expect(tokens).not.toContain("@fontsource-variable/");
+    expect(tokens).not.toMatch(/https?:\/\//);
   });
 });

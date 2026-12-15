@@ -1,4 +1,4 @@
-import { presetLabel } from "@voltip/shared";
+import { presetLabel, recentTimeLabel } from "@voltip/shared";
 import { Icon, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { useMemo, useState } from "react";
 import { useRouter } from "../app/router";
@@ -19,7 +19,6 @@ import {
   shortDayLabel,
   summarizeUsage,
 } from "../features/dashscope/pricing";
-import { recentTimeLabel } from "../features/history/stats";
 import { triggerDisplayLabel } from "../shell/MinimalShell";
 
 type ChartMetric = "cost" | "duration";

@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { SIDEBAR_RAIL_WIDTH_TRAFFIC_LIGHTS, TRAFFIC_LIGHTS_CLEARANCE } from "@voltip/ui";
 
 /** Reads the real Tauri config off disk: the cheapest guard against the RFC 7396 array trap
  *  (the macOS override replaces `app.windows` wholesale) and against permission drift.
@@ -65,8 +64,7 @@ describe("tauri window configuration", () => {
     const inset = 16;
     expect(y).toBe(inset + 64 / 2 - 12 / 2);
     const end = x + 2 * 20 + 12;
-    expect(TRAFFIC_LIGHTS_CLEARANCE).toBe(end + 16);
-    expect(SIDEBAR_RAIL_WIDTH_TRAFFIC_LIGHTS).toBe(end - inset + (x - inset));
+    expect(end).toBe(84);
   });
 
   it("regression: restates the shared geometry identically, because RFC 7396 replaces the array", () => {

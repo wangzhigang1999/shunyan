@@ -9,48 +9,21 @@ import {
 } from "@voltip/ui";
 import {
   type ReactNode,
-  Suspense,
-  lazy,
   useCallback,
   useEffect,
   useMemo,
   useRef,
 } from "react";
 import { AppearanceProvider } from "./app/appearance";
-import { type Route, RouterProvider, routePath, useRouter } from "./app/router";
+import { type Route, RouterProvider, useRouter } from "./app/router";
 import type { SettingsWindowHost } from "./app/settings-window";
 import { ShellProvider, useShell } from "./app/shell-context";
 import type { TrayRequestSource } from "./app/tray-requests";
 import { HistoryPage } from "./pages/HistoryPage";
-import { NotFound } from "./pages/NotFound";
-import {
-  LIVE_STATE,
-  BLANK_STATE,
-  COPIED_STATE,
-  Overlay,
-  isOverlayWindowState,
-  LEARNED_STATE,
-} from "./pages/Overlay";
+import { Overlay, isOverlayWindowState } from "./pages/Overlay";
 import { OverviewPage } from "./pages/OverviewPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { MinimalShell } from "./shell/MinimalShell";
-
-const OverlaySheet = import.meta.env.DEV ? lazy(() => import("./pages/OverlaySheet")) : undefined;
-
-function OverlayPreview({ state }: { state?: string }) {
-  if (OverlaySheet === undefined) {
-    return (
-      <NotFound
-        path={routePath(state === undefined ? { name: "overlay" } : { name: "overlay", state })}
-      />
-    );
-  }
-  return (
-    <Suspense fallback={null}>
-      <OverlaySheet state={state} />
-    </Suspense>
-  );
-}
 
 export interface AppProps {
   backend: Backend;
@@ -70,8 +43,6 @@ function ActivePage({ route }: { route: Route }) {
     case "speech":
     case "ai":
       return <SettingsPage initialSection="service" />;
-    case "overlay":
-      return <OverlayPreview state={route.state} />;
     default:
       return <OverviewPage />;
   }
@@ -173,14 +144,7 @@ function Frame({ traySource }: { traySource?: TrayRequestSource }) {
   }, [overlayWindow]);
 
   if (overlayWindow) {
-    return route.state === LIVE_STATE ||
-      route.state === BLANK_STATE ||
-      route.state === COPIED_STATE ||
-      route.state === LEARNED_STATE ? (
-      <Overlay state={route.state} />
-    ) : (
-      <OverlayPreview state={route.state} />
-    );
+    return <Overlay state={route.state} />;
   }
 
   return (
