@@ -53,7 +53,7 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
           - platform: macos-arm64
-            os: macos-15
+            os: macos-15-intel
             target: aarch64-apple-darwin
 
     steps:
@@ -78,7 +78,7 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.platform }}
+          key: ${{ matrix.platform }}-${{ matrix.os }}
 
       - name: Install JS dependencies
         run: pnpm install --frozen-lockfile
