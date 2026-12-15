@@ -108,10 +108,21 @@ jobs:
           BUILD_VERSION: ${{ needs.meta.outputs.version }}
           IS_TAG: ${{ needs.meta.outputs.is_tag }}
           VOLTIP_UPDATE_URL: https://github.com/wangzhigang1999/shunyan/releases/latest/download/latest.json
+          SHUNYAN_OSS_DOWNLOAD_HOST: ${{ vars.SHUNYAN_OSS_DOWNLOAD_HOST }}
+          SHUNYAN_OSS_PREFIX: ${{ vars.SHUNYAN_OSS_PREFIX }}
           VOLTIP_UPDATE_PUBKEY: ${{ secrets.VOLTIP_UPDATE_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          $endpoints = @()
+          if ($env:SHUNYAN_OSS_DOWNLOAD_HOST) {
+            $prefix = if ($env:SHUNYAN_OSS_PREFIX) { $env:SHUNYAN_OSS_PREFIX.Trim('/') } else { "public/shunyan" }
+            $env:VOLTIP_UPDATE_MIRROR = "https://$($env:SHUNYAN_OSS_DOWNLOAD_HOST.Trim('/'))/$prefix"
+            $endpoints += "$($env:VOLTIP_UPDATE_MIRROR)/latest.json"
+            Write-Output "OSS primary update mirror enabled: $($env:VOLTIP_UPDATE_MIRROR)/latest.json"
+          }
+          $endpoints += $env:VOLTIP_UPDATE_URL
+
           $extra = @()
           if ($env:TAURI_SIGNING_PRIVATE_KEY -and $env:VOLTIP_UPDATE_PUBKEY) {
             Write-Output "Tauri updater signing enabled for Windows NSIS"
@@ -121,7 +132,7 @@ jobs:
               plugins = @{
                 updater = @{
                   pubkey = $env:VOLTIP_UPDATE_PUBKEY.Trim()
-                  endpoints = @($env:VOLTIP_UPDATE_URL)
+                  endpoints = $endpoints
                 }
               }
             } | ConvertTo-Json -Depth 6 | Set-Content -Path $cfgFile -Encoding UTF8
@@ -173,6 +184,8 @@ jobs:
           BUILD_VERSION: ${{ needs.meta.outputs.version }}
           IS_TAG: ${{ needs.meta.outputs.is_tag }}
           VOLTIP_UPDATE_URL: https://github.com/wangzhigang1999/shunyan/releases/latest/download/latest.json
+          SHUNYAN_OSS_DOWNLOAD_HOST: ${{ vars.SHUNYAN_OSS_DOWNLOAD_HOST }}
+          SHUNYAN_OSS_PREFIX: ${{ vars.SHUNYAN_OSS_PREFIX }}
           VOLTIP_UPDATE_PUBKEY: ${{ secrets.VOLTIP_UPDATE_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -185,14 +198,25 @@ jobs:
         run: |
           set -euo pipefail
 
+          endpoints_json=$(jq -nc --arg url "$VOLTIP_UPDATE_URL" '[$url]')
+          if [ -n "${SHUNYAN_OSS_DOWNLOAD_HOST:-}" ]; then
+            prefix="${SHUNYAN_OSS_PREFIX:-public/shunyan}"
+            prefix="${prefix#/}"
+            prefix="${prefix%/}"
+            host="${SHUNYAN_OSS_DOWNLOAD_HOST%/}"
+            export VOLTIP_UPDATE_MIRROR="https://${host}/${prefix}"
+            endpoints_json=$(jq -nc --arg mirror "${VOLTIP_UPDATE_MIRROR}/latest.json" --arg url "$VOLTIP_UPDATE_URL" '[$mirror, $url]')
+            echo "OSS primary update mirror enabled: ${VOLTIP_UPDATE_MIRROR}/latest.json"
+          fi
+
           cfg_json='{}'
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && [ -n "${VOLTIP_UPDATE_PUBKEY:-}" ]; then
             echo "Tauri updater signing enabled for macOS app tarball"
             cfg_json=$(jq -nc \
               --argjson base "$cfg_json" \
               --arg pubkey "$(printf '%s' "$VOLTIP_UPDATE_PUBKEY" | tr -d '\r\n')" \
-              --arg url "$VOLTIP_UPDATE_URL" \
-              '$base * {bundle:{createUpdaterArtifacts:true}, plugins:{updater:{pubkey:$pubkey, endpoints:[$url]}}}')
+              --argjson endpoints "$endpoints_json" \
+              '$base * {bundle:{createUpdaterArtifacts:true}, plugins:{updater:{pubkey:$pubkey, endpoints:$endpoints}}}')
           fi
 
           if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
@@ -371,3 +395,132 @@ jobs:
 
             Commit: `${{ github.sha }}`
           files: release-artifacts/*
+
+      - name: Publish update mirror to Alibaba Cloud OSS
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.meta.outputs.version }}
+          COMMIT_SHA: ${{ github.sha }}
+          OSS_BUCKET: ${{ vars.SHUNYAN_OSS_BUCKET }}
+          OSS_REGION: ${{ vars.SHUNYAN_OSS_REGION }}
+          OSS_DOWNLOAD_HOST: ${{ vars.SHUNYAN_OSS_DOWNLOAD_HOST }}
+          OSS_PREFIX: ${{ vars.SHUNYAN_OSS_PREFIX }}
+          OSS_ACCESS_KEY_ID: ${{ secrets.SHUNYAN_OSS_UPLOAD_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.SHUNYAN_OSS_UPLOAD_KEY_SECRET }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${OSS_BUCKET:-}" ] || [ -z "${OSS_REGION:-}" ] || [ -z "${OSS_DOWNLOAD_HOST:-}" ] || [ -z "${OSS_ACCESS_KEY_ID:-}" ] || [ -z "${OSS_ACCESS_KEY_SECRET:-}" ]; then
+            echo "OSS mirror secrets or variables not fully configured; skipping OSS upload."
+            exit 0
+          fi
+
+          prefix="${OSS_PREFIX:-public/shunyan}"
+          prefix="${prefix#/}"
+          prefix="${prefix%/}"
+          host="${OSS_DOWNLOAD_HOST%/}"
+          endpoint="https://oss-${OSS_REGION}.aliyuncs.com"
+          version_prefix="${prefix}/v${BUILD_VERSION}"
+
+          archive="$RUNNER_TEMP/ossutil.zip"
+          curl -fsSL "https://gosspublic.alicdn.com/ossutil/v2/2.4.1/ossutil-2.4.1-linux-amd64.zip" -o "$archive"
+          echo "57ee4c56796a40144acd6b0b96b53b4ba75e5cec09c01d8d0313c09a5524022f  $archive" | sha256sum -c -
+          unzip -qo "$archive" -d "$RUNNER_TEMP/ossutil"
+          ossutil="$RUNNER_TEMP/ossutil/ossutil-2.4.1-linux-amd64/ossutil"
+          chmod +x "$ossutil"
+
+          # Upload immutable versioned artifacts first so latest.json never references stale or partial files.
+          for file in release-artifacts/*; do
+            name="$(basename "$file")"
+            if [ "$name" = "latest.json" ]; then
+              continue
+            fi
+            content_type="application/octet-stream"
+            if [[ "$name" == *.txt || "$name" == *.sig ]]; then
+              content_type="text/plain; charset=utf-8"
+            fi
+            echo "Uploading versioned asset: ${version_prefix}/${name}"
+            "$ossutil" api put-object \
+              --bucket "$OSS_BUCKET" \
+              --key "${version_prefix}/${name}" \
+              --body "file://${file}" \
+              --content-type "$content_type" \
+              --cache-control "public, max-age=31536000, immutable" \
+              --endpoint "$endpoint" >/dev/null
+
+            # Also keep rolling latest direct-download links for installers & DMG (works on both main and v* tags).
+            rolling_name=""
+            case "$name" in
+              *-setup.exe) rolling_name="ShunYan-windows-x64-setup.exe" ;;
+              *-portable.exe) rolling_name="ShunYan-windows-x64-portable.exe" ;;
+              *.dmg) rolling_name="ShunYan-macos-arm64.dmg" ;;
+              SHA256SUMS.txt) rolling_name="SHA256SUMS.txt" ;;
+            esac
+            if [ -n "$rolling_name" ]; then
+              echo "Updating rolling latest asset: ${prefix}/${rolling_name}"
+              "$ossutil" api put-object \
+                --bucket "$OSS_BUCKET" \
+                --key "${prefix}/${rolling_name}" \
+                --body "file://${file}" \
+                --forbid-overwrite=false \
+                --content-type "$content_type" \
+                --cache-control "no-cache" \
+                --endpoint "$endpoint" >/dev/null
+            fi
+          done
+
+          # Generate OSS-specific latest.json pointing directly at immutable versioned OSS URLs.
+          oss_manifest="$RUNNER_TEMP/oss-latest.json"
+          OSS_BASE_URL="https://${host}/${version_prefix}/" OSS_MANIFEST_PATH="$oss_manifest" node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const dir = 'release-artifacts';
+            const files = fs.readdirSync(dir);
+            const base = process.env.OSS_BASE_URL;
+            const platforms = {};
+
+            const winSetup = files.find((f) => f.endsWith('-setup.exe'));
+            if (winSetup && files.includes(winSetup + '.sig')) {
+              platforms['windows-x86_64'] = {
+                signature: fs.readFileSync(path.join(dir, winSetup + '.sig'), 'utf8').trim(),
+                url: base + winSetup,
+              };
+            }
+
+            const macTar = files.find((f) => f.endsWith('.app.tar.gz'));
+            if (macTar && files.includes(macTar + '.sig')) {
+              platforms['darwin-aarch64'] = {
+                signature: fs.readFileSync(path.join(dir, macTar + '.sig'), 'utf8').trim(),
+                url: base + macTar,
+              };
+            }
+
+            if (Object.keys(platforms).length === 0) {
+              throw new Error('No signed updater artifacts found for OSS latest.json');
+            }
+
+            const manifest = {
+              version: process.env.BUILD_VERSION,
+              notes: '瞬言 v' + process.env.BUILD_VERSION + '（commit ' + process.env.COMMIT_SHA.slice(0, 7) + '）',
+              pub_date: new Date().toISOString(),
+              platforms,
+            };
+            fs.writeFileSync(process.env.OSS_MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n');
+            console.log('Generated OSS latest.json for platforms:', Object.keys(platforms).join(', '));
+          "
+
+          # Upload latest.json LAST with no-cache so clients always see the newest version immediately.
+          echo "Publishing OSS manifest: ${prefix}/latest.json"
+          "$ossutil" api put-object \
+            --bucket "$OSS_BUCKET" \
+            --key "${prefix}/latest.json" \
+            --body "file://${oss_manifest}" \
+            --forbid-overwrite=false \
+            --content-type "application/json; charset=utf-8" \
+            --cache-control "no-cache, max-age=0" \
+            --endpoint "$endpoint" >/dev/null
+
+          # Verify public HTTPS reachability of latest.json immediately.
+          manifest_url="https://${host}/${prefix}/latest.json"
+          echo "Verifying public OSS manifest: ${manifest_url}"
+          curl -fsSL "$manifest_url" | jq '{version, pub_date, platforms: (.platforms | map_values(.url))}'
