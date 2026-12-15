@@ -1,4 +1,5 @@
-/* Shown by macOS in the microphone consent prompt (Info.plist NSMicrophoneUsageDescription). */
-"NSMicrophoneUsageDescription" = "Voltip records only while you dictate, to turn your speech into text.";
-/* Shown by macOS 14.2+ in the consent prompt for recording other apps' sound (Info.plist NSAudioCaptureUsageDescription, docs/dictation.md §22). */
-"NSAudioCaptureUsageDescription" = "Voltip records the sound your computer plays only while you dictate with computer audio chosen as the source.";
+/* Shown by macOS in Finder and permission consent prompts. */
+"CFBundleDisplayName" = "ShunYan";
+"CFBundleName" = "ShunYan";
+"NSMicrophoneUsageDescription" = "ShunYan records only while you dictate, to turn your speech into text.";
+"NSAudioCaptureUsageDescription" = "ShunYan records the sound your computer plays only while you dictate with computer audio chosen as the source.";

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "瞬言",
+  "productName": "ShunYan",
   "version": "../../../package.json",
   "identifier": "dev.voltip.desktop",
   "build": {
