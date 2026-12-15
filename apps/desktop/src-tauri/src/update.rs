@@ -89,7 +89,7 @@ pub const BUSY: &str = "updater: 正在检查或下载更新";
 /// How long after start the automatic check runs (lets the window and the core settle first).
 pub const AUTO_CHECK_DELAY: Duration = Duration::from_secs(10);
 /// How long after a run ends the automatic update looks again while Voltip runs.
-pub const AUTO_CHECK_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
+pub const AUTO_CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
 /// Compile-time environment variable that makes a test build look again sooner than
 /// [`AUTO_CHECK_INTERVAL`], in seconds (at least [`MIN_AUTO_CHECK_INTERVAL`]). The release builds
 /// leave it unset.

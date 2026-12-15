@@ -1125,7 +1125,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                 <div>
                   <div className="text-[13px] font-medium text-fg">自动检查更新</div>
                   <div className="text-[12px] text-fg-muted">
-                    启动后及后台定时检查新版本，下载就绪后再由你决定是否重启安装
+                    启动后及每 15 分钟后台检查新版本，下载就绪后再由你决定是否重启安装
                   </div>
                 </div>
                 <PillSwitch
