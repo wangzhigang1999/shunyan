@@ -36,7 +36,8 @@ windows-sys = { version = "=0.61.2", features = [
 # The pill's window level, collection behaviour and order: the version the desktop shell already
 # pulls.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSResponder", "NSWindow"] }
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPanel", "NSResponder", "NSWindow"] }
 
 # The stacking order of the pill's X11 window: the version enigo already pulls.
 [target.'cfg(target_os = "linux")'.dependencies]

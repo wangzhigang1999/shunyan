@@ -230,6 +230,16 @@ impl<R: Runtime> PillSurface for tauri::WebviewWindow<R> {
     }
 
     fn show(&self) -> tauri::Result<()> {
+        #[cfg(target_os = "macos")]
+        {
+            let target = self.clone();
+            return self.run_on_main_thread(move || {
+                if let Ok(ns_window) = target.ns_window() {
+                    voltip_overlay::macos::raise(ns_window);
+                }
+            });
+        }
+        #[cfg(not(target_os = "macos"))]
         tauri::WebviewWindow::show(self)
     }
 }
@@ -296,7 +306,7 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let (movable, reason) = movable_here();
     // The smoke tests read this line (scripts/smoke-desktop-linux.sh, smoke-wayland-linux.sh).
     tracing::info!(movable, reason, "overlay drag availability");
-    WebviewWindowBuilder::new(app, OVERLAY_LABEL, WebviewUrl::App(route_for(LIVE_STATE).into()))
+    let window = WebviewWindowBuilder::new(app, OVERLAY_LABEL, WebviewUrl::App(route_for(LIVE_STATE).into()))
         .title("ShunYan Overlay")
         .inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
         .min_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
@@ -313,6 +323,18 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .visible(false)
         .visible_on_all_workspaces(true)
         .build()?;
+    #[cfg(target_os = "macos")]
+    {
+        let target = window.clone();
+        if let Err(e) = window.run_on_main_thread(move || match target.ns_window() {
+            Ok(ns_window) => voltip_overlay::macos::prepare(ns_window),
+            Err(e) => tracing::warn!(error = %e, "overlay prepare: window handle unavailable"),
+        }) {
+            tracing::warn!(error = %e, "overlay prepare not scheduled");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
     tracing::info!("overlay window prewarmed");
     Ok(())
 }
@@ -630,12 +652,23 @@ fn anchor<R: Runtime>(app: &AppHandle<R>, place: &PillPlace) -> Option<tauri::Po
             return Some(tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)));
         }
     }
-    let Ok(Some(monitor)) = app.primary_monitor() else {
+    let Some(monitor) = active_monitor(app) else {
         // No monitor reported (headless X server without RandR): the window's own origin.
         return Some(tauri::Position::Physical(tauri::PhysicalPosition::new(0, 0)));
     };
     let area = screen_of(&monitor);
     placement_point(area.work_area, area.scale, place.placement).map(|(x, y)| tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)))
+}
+
+/// Prefer the monitor currently under the cursor so multi-monitor setups show the pill on whichever
+/// screen the user is actively typing in; fall back to the primary monitor.
+fn active_monitor<R: Runtime>(app: &AppHandle<R>) -> Option<tauri::Monitor> {
+    if let Ok(cursor) = app.cursor_position()
+        && let Ok(Some(monitor)) = app.monitor_from_point(cursor.x, cursor.y)
+    {
+        return Some(monitor);
+    }
+    app.primary_monitor().ok().flatten()
 }
 
 /// The pill window's size in physical pixels on a monitor of `scale`.
