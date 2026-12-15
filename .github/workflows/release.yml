@@ -14,8 +14,35 @@ permissions:
   contents: write
 
 jobs:
+  meta:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      release_tag: ${{ steps.ver.outputs.release_tag }}
+      is_tag: ${{ steps.ver.outputs.is_tag }}
+    steps:
+      - name: Compute SemVer build version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            ver="${GITHUB_REF_NAME#v}"
+            echo "version=${ver}" >> "$GITHUB_OUTPUT"
+            echo "release_tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "is_tag=true" >> "$GITHUB_OUTPUT"
+          else
+            # Monotonically increasing SemVer patch on main so Tauri in-app auto-updater
+            # always recognises newer builds (e.g. 0.4.6 -> 0.4.7) without manual bumps.
+            ver="0.4.${GITHUB_RUN_NUMBER}"
+            echo "version=${ver}" >> "$GITHUB_OUTPUT"
+            echo "release_tag=latest" >> "$GITHUB_OUTPUT"
+            echo "is_tag=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build (${{ matrix.platform }})
+    needs: meta
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -56,46 +83,91 @@ jobs:
       - name: Install JS dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Stamp SemVer version into package.json
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            for (const p of ['package.json', 'apps/desktop/package.json']) {
+              const pkg = JSON.parse(fs.readFileSync(p, 'utf8'));
+              pkg.version = process.env.BUILD_VERSION;
+              fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+            }
+            console.log('Stamped version:', process.env.BUILD_VERSION);
+          "
+
       - name: Typecheck desktop UI
         run: pnpm --filter @voltip/desktop typecheck
 
-      - name: Build Windows x64 installer & portable binary
+      - name: Build Windows x64 installer, updater signature & portable binary
         if: matrix.platform == 'windows-x64'
         shell: pwsh
+        env:
+          BUILD_VERSION: ${{ needs.meta.outputs.version }}
+          IS_TAG: ${{ needs.meta.outputs.is_tag }}
+          VOLTIP_UPDATE_URL: https://github.com/wangzhigang1999/shunyan/releases/latest/download/latest.json
+          VOLTIP_UPDATE_PUBKEY: ${{ secrets.VOLTIP_UPDATE_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          $extra = @()
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            Write-Output "Tauri updater signing enabled for Windows NSIS"
+            $cfgFile = Join-Path $env:RUNNER_TEMP "tauri-win-override.json"
+            '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content -Path $cfgFile -Encoding UTF8
+            $extra += "--config"
+            $extra += $cfgFile
+          }
+
           pnpm --filter @voltip/desktop tauri build `
             --ci `
             --target x86_64-pc-windows-msvc `
-            --bundles nsis
+            --bundles nsis `
+            @extra
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
 
-          $isTag = "${{ startsWith(github.ref, 'refs/tags/v') }}" -eq "true"
           $nsis = Get-ChildItem "target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $nsis) {
             throw "NSIS installer not found under target/x86_64-pc-windows-msvc/release/bundle/nsis/"
           }
+          $nsisSig = Get-Item "$($nsis.FullName).sig" -ErrorAction SilentlyContinue
 
           $exe = Get-Item "target/x86_64-pc-windows-msvc/release/voltip-desktop.exe" -ErrorAction SilentlyContinue
           if (-not $exe) {
             $exe = Get-Item "target/x86_64-pc-windows-msvc/release/ShunYan.exe" -ErrorAction Stop
           }
 
-          if ($isTag) {
-            $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
-            Copy-Item $nsis.FullName "release-artifacts/ShunYan_${ver}_x64-setup.exe"
-            Copy-Item $exe.FullName "release-artifacts/ShunYan_${ver}_x64-portable.exe"
+          if ($env:IS_TAG -eq "true") {
+            $ver = $env:BUILD_VERSION
+            $setupName = "ShunYan_${ver}_x64-setup.exe"
+            $portableName = "ShunYan_${ver}_x64-portable.exe"
           } else {
-            Copy-Item $nsis.FullName "release-artifacts/ShunYan-windows-x64-setup.exe"
-            Copy-Item $exe.FullName "release-artifacts/ShunYan-windows-x64-portable.exe"
+            $setupName = "ShunYan-windows-x64-setup.exe"
+            $portableName = "ShunYan-windows-x64-portable.exe"
+          }
+
+          Copy-Item $nsis.FullName "release-artifacts/$setupName"
+          Copy-Item $exe.FullName "release-artifacts/$portableName"
+          if ($nsisSig) {
+            Copy-Item $nsisSig.FullName "release-artifacts/$setupName.sig"
           }
 
           Get-ChildItem release-artifacts | Format-Table Name, Length
 
-      - name: Build macOS ARM64 DMG
+      - name: Build macOS ARM64 DMG & signed updater tarball
         if: matrix.platform == 'macos-arm64'
         shell: bash
         env:
+          BUILD_VERSION: ${{ needs.meta.outputs.version }}
+          IS_TAG: ${{ needs.meta.outputs.is_tag }}
+          VOLTIP_UPDATE_URL: https://github.com/wangzhigang1999/shunyan/releases/latest/download/latest.json
+          VOLTIP_UPDATE_PUBKEY: ${{ secrets.VOLTIP_UPDATE_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -105,11 +177,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          extra_args=()
+          cfg_json='{}'
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            echo "Tauri updater signing enabled for macOS app tarball"
+            cfg_json=$(jq -nc --argjson base "$cfg_json" '$base * {bundle:{createUpdaterArtifacts:true}}')
+          fi
+
           if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
             echo "Developer ID signing enabled (${APPLE_SIGNING_IDENTITY})"
-            cfg_override=$(jq -nc --arg id "$APPLE_SIGNING_IDENTITY" '{bundle:{macOS:{signingIdentity:$id,hardenedRuntime:true}}}')
-            extra_args+=(--config "$cfg_override")
+            cfg_json=$(jq -nc --argjson base "$cfg_json" --arg id "$APPLE_SIGNING_IDENTITY" '$base * {bundle:{macOS:{signingIdentity:$id,hardenedRuntime:true}}}')
             if [ -n "${APPLE_API_KEY_CONTENT:-}" ] && [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then
               umask 077
               key_dir="$RUNNER_TEMP/apple-keys"
@@ -123,20 +199,27 @@ jobs:
             echo "APPLE_CERTIFICATE not set; building with ad-hoc signing (-)"
           fi
 
-          # Retry DMG creation up to 3 times to ride out transient hdiutil "Resource busy" flakes on GitHub runners.
+          extra_args=()
+          if [ "$cfg_json" != "{}" ]; then
+            cfg_file="$RUNNER_TEMP/tauri-mac-override.json"
+            printf '%s\n' "$cfg_json" > "$cfg_file"
+            extra_args+=(--config "$cfg_file")
+          fi
+
+          # Retry bundling up to 3 times to ride out transient hdiutil "Resource busy" flakes.
           for attempt in 1 2 3; do
             if pnpm --filter @voltip/desktop tauri build \
               --ci \
               --target aarch64-apple-darwin \
-              --bundles dmg \
+              --bundles app,dmg \
               "${extra_args[@]}"; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
-              echo "DMG build failed after 3 attempts" >&2
+              echo "macOS bundle build failed after 3 attempts" >&2
               exit 1
             fi
-            echo "DMG bundle failed (attempt $attempt), retrying in 5s..."
+            echo "macOS bundle failed (attempt $attempt), retrying in 5s..."
             sleep 5
           done
 
@@ -147,11 +230,23 @@ jobs:
             exit 1
           fi
 
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            ver=$(node -p "require('./package.json').version")
-            cp "$dmg" "release-artifacts/ShunYan_${ver}_aarch64.dmg"
+          tarball=$(ls target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz 2>/dev/null | head -n 1 || true)
+          tarball_sig="${tarball}.sig"
+
+          if [ "${IS_TAG}" = "true" ]; then
+            dmg_name="ShunYan_${BUILD_VERSION}_aarch64.dmg"
+            tar_name="ShunYan_${BUILD_VERSION}_aarch64.app.tar.gz"
           else
-            cp "$dmg" "release-artifacts/ShunYan-macos-arm64.dmg"
+            dmg_name="ShunYan-macos-arm64.dmg"
+            tar_name="ShunYan-macos-arm64.app.tar.gz"
+          fi
+
+          cp "$dmg" "release-artifacts/${dmg_name}"
+          if [ -n "${tarball}" ] && [ -f "${tarball}" ]; then
+            cp "$tarball" "release-artifacts/${tar_name}"
+            if [ -f "${tarball_sig}" ]; then
+              cp "$tarball_sig" "release-artifacts/${tar_name}.sig"
+            fi
           fi
 
           ls -lh release-artifacts
@@ -165,7 +260,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: build
+    needs: [meta, build]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -179,6 +274,54 @@ jobs:
           path: release-artifacts
           merge-multiple: true
 
+      - name: Generate Tauri updater latest.json
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.meta.outputs.version }}
+          RELEASE_TAG: ${{ needs.meta.outputs.release_tag }}
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const dir = 'release-artifacts';
+            const files = fs.readdirSync(dir);
+            const tag = process.env.RELEASE_TAG;
+            const base = 'https://github.com/' + process.env.REPO + '/releases/download/' + tag + '/';
+            const platforms = {};
+
+            const winSetup = files.find((f) => f.endsWith('-setup.exe'));
+            if (winSetup && files.includes(winSetup + '.sig')) {
+              platforms['windows-x86_64'] = {
+                signature: fs.readFileSync(path.join(dir, winSetup + '.sig'), 'utf8').trim(),
+                url: base + winSetup,
+              };
+            }
+
+            const macTar = files.find((f) => f.endsWith('.app.tar.gz'));
+            if (macTar && files.includes(macTar + '.sig')) {
+              platforms['darwin-aarch64'] = {
+                signature: fs.readFileSync(path.join(dir, macTar + '.sig'), 'utf8').trim(),
+                url: base + macTar,
+              };
+            }
+
+            if (Object.keys(platforms).length > 0) {
+              const manifest = {
+                version: process.env.BUILD_VERSION,
+                notes: '瞬言 v' + process.env.BUILD_VERSION + '（commit ' + process.env.COMMIT_SHA.slice(0, 7) + '）',
+                pub_date: new Date().toISOString(),
+                platforms,
+              };
+              fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n');
+              console.log('Generated latest.json for platforms:', Object.keys(platforms).join(', '));
+            } else {
+              console.log('No updater .sig files found; skipping latest.json');
+            }
+          "
+
       - name: Generate SHA-256 checksums
         shell: bash
         run: |
@@ -188,7 +331,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Update rolling latest tag (main / manual builds)
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ needs.meta.outputs.is_tag != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -200,19 +343,19 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('瞬言 {0}', github.ref_name) || '瞬言 · 最新构建 (main)' }}
+          tag_name: ${{ needs.meta.outputs.release_tag }}
+          name: ${{ needs.meta.outputs.is_tag == 'true' && format('瞬言 {0}', needs.meta.outputs.release_tag) || format('瞬言 v{0} (latest)', needs.meta.outputs.version) }}
           make_latest: true
-          generate_release_notes: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          generate_release_notes: ${{ needs.meta.outputs.is_tag == 'true' }}
           body: |
-            **瞬言（ShunYan）** · 阿里云百炼极简语音输入桌面版（极简黑白配色）
+            **瞬言（ShunYan）v${{ needs.meta.outputs.version }}** · 阿里云百炼极简语音输入桌面版（极简黑白配色）
 
             ### 下载说明
             - **Windows (x64)**：
-              - 安装版：`*-setup.exe`（当前用户免管理员安装，自动保留原有阿里云百炼 API Key、快捷键与历史记录）
+              - 安装版：`*-setup.exe`（当前用户免管理员安装，支持应用内自动检查与静默更新）
               - 便携单文件版：`*-portable.exe`（双击直接运行）
             - **macOS (Apple Silicon / M1–M4)**：
-              - `*.dmg`（Apple Developer ID 正式签名 + Apple 官方公证，拖入「应用程序」即可直接打开，升级自动保留麦克风、辅助功能与钥匙串权限）
+              - `*.dmg`（Apple Developer ID 正式签名 + Apple 官方公证，拖入「应用程序」即可直接打开，支持应用内一键自动更新并保留所有系统权限与钥匙串）
 
             Commit: `${{ github.sha }}`
           files: release-artifacts/*

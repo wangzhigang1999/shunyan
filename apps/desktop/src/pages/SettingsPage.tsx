@@ -357,12 +357,43 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
     ...state.presets.map((p) => ({ value: p.id, label: p.name })),
   ];
 
+  const update = state.update;
+  const hasPendingUpdate = update.state === "available" || update.state === "ready";
+  const updateBusy =
+    update.state === "checking" ||
+    update.state === "downloading" ||
+    update.state === "installing";
+  const downloadPct =
+    update.state === "downloading" && update.total && update.total > 0
+      ? Math.min(100, Math.round((update.received / update.total) * 100))
+      : null;
+
+  const triggerUpdateCheck = () => {
+    void backend.invoke("update_check").catch((err: unknown) => {
+      shell.toast({
+        message: err instanceof Error ? err.message : String(err),
+        tone: "danger",
+        duration: 4000,
+      });
+    });
+  };
+
+  const triggerUpdateInstall = () => {
+    void backend.invoke("update_install").catch((err: unknown) => {
+      shell.toast({
+        message: err instanceof Error ? err.message : String(err),
+        tone: "danger",
+        duration: 4000,
+      });
+    });
+  };
+
   const navItems: { id: SettingsTab; label: string; dot?: boolean }[] = [
     { id: "dictation", label: "听写" },
     { id: "dashscope", label: "百炼服务", dot: !hasKey },
     { id: "appearance", label: "外观" },
     { id: "privacy", label: "历史与隐私" },
-    { id: "advanced", label: "高级" },
+    { id: "advanced", label: "高级", dot: hasPendingUpdate },
   ];
 
   const handleSavePrices = (next: CustomPriceMap) => {
@@ -996,7 +1027,89 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
 
         {/* TAB 5: 高级 */}
         {activeTab === "advanced" && (
-          <section className="voltip-card space-y-5 p-5">
+          <div className="space-y-4">
+            <section className="voltip-card space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[14px] font-semibold text-fg">软件更新</h2>
+                    {state.app_version && (
+                      <span className="mono rounded-md border border-border bg-inset px-1.5 py-0.5 text-[11px] text-fg-muted">
+                        v{state.app_version}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[12px] text-fg-muted">
+                    {update.state === "disabled" && "当前为本地开发构建，发布版将自动连接 GitHub Releases。"}
+                    {update.state === "idle" && "从 GitHub Releases 检查并验证签名后安全更新。"}
+                    {update.state === "checking" && "正在检查 GitHub 新版本…"}
+                    {update.state === "up_to_date" && `已是最新版本（v${update.version}）。`}
+                    {update.state === "available" && `发现新版本 v${update.version}，点击右侧即可下载安装。`}
+                    {update.state === "downloading" &&
+                      `正在下载 v${update.version}${downloadPct !== null ? `（${downloadPct}%）` : "…"}`}
+                    {update.state === "ready" && `v${update.version} 已下载并校验通过，重启即可生效。`}
+                    {update.state === "installing" && `正在安装 v${update.version} 并重启应用…`}
+                    {update.state === "failed" && `更新失败：${update.message}`}
+                    {update.state === "store" && `请通过应用商店更新至 v${update.version}。`}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {hasPendingUpdate ? (
+                    <button
+                      type="button"
+                      onClick={triggerUpdateInstall}
+                      className="h-8 rounded-lg bg-ink-btn px-3.5 text-[12.5px] font-medium text-ink-btn-fg transition-opacity hover:opacity-90">
+                      {update.state === "ready" ? "立即重启更新" : "下载并更新"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={updateBusy || update.state === "disabled"}
+                      onClick={triggerUpdateCheck}
+                      className="h-8 rounded-lg border border-border bg-surface px-3.5 text-[12.5px] font-medium text-fg transition-colors hover:border-border-strong disabled:opacity-40">
+                      {update.state === "checking"
+                        ? "检查中…"
+                        : update.state === "downloading"
+                          ? "下载中…"
+                          : update.state === "installing"
+                            ? "安装中…"
+                            : "检查更新"}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {update.state === "downloading" && (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-inset">
+                  <div
+                    className="h-full rounded-full bg-ink-btn transition-all duration-200"
+                    style={{ width: `${downloadPct ?? 25}%` }}
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-4">
+                <div>
+                  <div className="text-[13px] font-medium text-fg">自动检查更新</div>
+                  <div className="text-[12px] text-fg-muted">
+                    启动后及后台定时检查新版本，下载就绪后再由你决定是否重启安装
+                  </div>
+                </div>
+                <PillSwitch
+                  checked={state.settings.auto_update}
+                  label="自动检查更新"
+                  onToggle={() => {
+                    if (update.state === "disabled") return;
+                    void backend.invoke("settings_set_auto_update", {
+                      enabled: !state.settings.auto_update,
+                    });
+                  }}
+                />
+              </div>
+            </section>
+
+            <section className="voltip-card space-y-5 p-5">
             <div>
               <h2 className="text-[14px] font-semibold text-fg">接口地址</h2>
               <p className="mt-0.5 text-[12px] text-fg-muted">
@@ -1066,6 +1179,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
               <span className="mono">{state.app_version ? `v${state.app_version}` : ""}</span>
             </div>
           </section>
+          </div>
         )}
       </div>
 

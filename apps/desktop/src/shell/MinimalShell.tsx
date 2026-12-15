@@ -260,8 +260,32 @@ export function MinimalShell({ children, traySource }: MinimalShellProps) {
           })}
         </nav>
 
-        {/* Right: Theme toggle + native window controls */}
-        <div className="flex items-center justify-end gap-1">
+        {/* Right: Quiet update pill (only when update available/ready) + theme toggle + Windows controls */}
+        <div className="flex items-center justify-end gap-1.5">
+          {(state.update.state === "available" || state.update.state === "ready") && (
+            <button
+              type="button"
+              onClick={() => {
+                if (state.update.state === "ready") {
+                  void backend.invoke("update_install");
+                } else {
+                  navigate({ name: "settings", section: "about" });
+                }
+              }}
+              title={
+                state.update.state === "ready"
+                  ? `点击重启并安装 v${state.update.version}`
+                  : `发现新版本 v${state.update.version}`
+              }
+              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-ink-btn px-2.5 text-[11.5px] font-medium text-ink-btn-fg transition-opacity hover:opacity-90">
+              <span>
+                {state.update.state === "ready"
+                  ? `重启更新 v${state.update.version}`
+                  : `新版本 v${state.update.version}`}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={toggleDark}
