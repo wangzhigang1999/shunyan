@@ -12,6 +12,7 @@ import {
 } from "@voltip/shared";
 import { Icon, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { resolvePlatform } from "../app/platform";
 import { useShell } from "../app/shell-context";
 import { CopyButton } from "../components/Controls";
 
@@ -48,6 +49,7 @@ export function HistoryPage() {
   const { locale } = useI18n();
   const shell = useShell();
   const state = useUiState();
+  const isMac = resolvePlatform(state.identity?.platform) === "macos";
   const [now] = useState(() => Date.now());
   const stats = useHomeStats(now);
 
@@ -171,7 +173,7 @@ export function HistoryPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索历史听写…（Ctrl+F）"
+            placeholder={isMac ? "搜索历史听写…（⌘F）" : "搜索历史听写…（Ctrl+F）"}
             className="h-9 w-full rounded-lg border border-border bg-surface pl-9 pr-3 text-[13px] text-fg shadow-xs outline-none transition-colors focus:border-copper"
           />
         </div>

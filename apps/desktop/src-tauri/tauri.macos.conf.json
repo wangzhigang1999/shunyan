@@ -12,7 +12,7 @@
         "decorations": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 32, "y": 42 }
+        "trafficLightPosition": { "x": 18, "y": 26 }
       }
     ]
   },

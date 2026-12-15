@@ -13,8 +13,10 @@ import {
 import { Icon, Pill, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { useEffect, useState } from "react";
 import { useAppearance } from "../app/appearance";
+import { resolvePlatform } from "../app/platform";
 import type { SettingsSection } from "../app/router";
 import { useShell } from "../app/shell-context";
+import { formatChordForPlatform } from "../shell/MinimalShell";
 import {
   ModelPickerMenu,
   PillSwitch,
@@ -53,12 +55,24 @@ function mapSectionToTab(section: SettingsSection | undefined, hasKey: boolean):
   }
 }
 
-const SOLO_KEY_OPTIONS: { value: SoloKey | ""; label: string }[] = [
+const SOLO_KEY_OPTIONS_WIN: { value: SoloKey | ""; label: string }[] = [
   { value: "", label: "关闭（仅用组合键）" },
   { value: "right_alt", label: "右 Alt（推荐）" },
   { value: "right_ctrl", label: "右 Ctrl" },
   { value: "right_shift", label: "右 Shift" },
   { value: "right_meta", label: "右 Win" },
+  { value: "mouse_middle", label: "鼠标中键" },
+  { value: "mouse_back", label: "鼠标后退侧键" },
+  { value: "mouse_forward", label: "鼠标前进侧键" },
+];
+
+const SOLO_KEY_OPTIONS_MAC: { value: SoloKey | ""; label: string }[] = [
+  { value: "", label: "关闭（仅用组合键）" },
+  { value: "fn", label: "Fn / 🌐 地球键（推荐）" },
+  { value: "right_alt", label: "右 Option ⌥（推荐）" },
+  { value: "right_meta", label: "右 Command ⌘" },
+  { value: "right_shift", label: "右 Shift ⇧" },
+  { value: "right_ctrl", label: "右 Control ⌃（外接键盘）" },
   { value: "mouse_middle", label: "鼠标中键" },
   { value: "mouse_back", label: "鼠标后退侧键" },
   { value: "mouse_forward", label: "鼠标前进侧键" },
@@ -107,6 +121,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
   const shell = useShell();
   const state = useUiState();
   const appearance = useAppearance();
+  const isMac = resolvePlatform(state.identity?.platform) === "macos";
 
   const engines = state.settings.engines;
   const providersMap = engines.providers ?? {};
@@ -323,7 +338,8 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
       : "glass";
 
   const availableSoloKeys = state.hotkey.capabilities?.solo_keys ?? [];
-  const soloOptions = SOLO_KEY_OPTIONS.filter(
+  const baseSoloOptions = isMac ? SOLO_KEY_OPTIONS_MAC : SOLO_KEY_OPTIONS_WIN;
+  const soloOptions = baseSoloOptions.filter(
     (opt) =>
       opt.value === "" || availableSoloKeys.length === 0 || availableSoloKeys.includes(opt.value),
   );
@@ -388,7 +404,9 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
             <section className="voltip-card p-5">
               <h2 className="text-[14px] font-semibold text-fg">触发按键</h2>
               <p className="mt-0.5 text-[12px] text-fg-muted">
-                推荐使用单键（右 Alt）按住说话，松开即识别上屏。
+                {isMac
+                  ? "推荐使用单键（Fn / 🌐 或右 Option ⌥）按住说话，松开即识别上屏。"
+                  : "推荐使用单键（右 Alt）按住说话，松开即识别上屏。"}
               </p>
 
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -419,8 +437,10 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                           : "border-border bg-inset text-fg hover:border-border-strong",
                       )}>
                       {chord.recording
-                        ? chord.preview || "按下组合键（Esc 取消）"
-                        : state.settings.hotkey}
+                        ? chord.preview
+                          ? formatChordForPlatform(chord.preview, isMac)
+                          : "按下组合键（Esc 取消）"
+                        : formatChordForPlatform(state.settings.hotkey, isMac)}
                     </button>
                     {state.settings.hotkey !== DEFAULT_HOTKEY && (
                       <button
@@ -487,8 +507,12 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                         : "border-border bg-inset text-fg hover:border-border-strong",
                     )}>
                     {copyLastChord.recording
-                      ? copyLastChord.preview || "按下组合键…"
-                      : state.settings.copy_last_hotkey || "未设置"}
+                      ? copyLastChord.preview
+                        ? formatChordForPlatform(copyLastChord.preview, isMac)
+                        : "按下组合键…"
+                      : state.settings.copy_last_hotkey
+                        ? formatChordForPlatform(state.settings.copy_last_hotkey, isMac)
+                        : "未设置"}
                   </button>
                   {state.settings.copy_last_hotkey && (
                     <button
@@ -606,7 +630,9 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                   <div className="flex items-center gap-2 text-[13px]">
                     <span className="h-2 w-2 rounded-full bg-ok" />
                     <span className="font-medium text-fg">已配置</span>
-                    <span className="text-[12px] text-fg-subtle">（安全存于系统凭据管理器）</span>
+                    <span className="text-[12px] text-fg-subtle">
+                      （安全存于{isMac ? " macOS 钥匙串" : "系统凭据管理器"}）
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button

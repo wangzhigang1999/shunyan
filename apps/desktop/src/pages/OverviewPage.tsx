@@ -2,6 +2,7 @@ import { presetLabel, recentTimeLabel } from "@voltip/shared";
 import { Icon, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { useMemo, useState } from "react";
 import { useRouter } from "../app/router";
+import { resolvePlatform } from "../app/platform";
 import { useShell } from "../app/shell-context";
 import {
   CopyButton,
@@ -47,8 +48,9 @@ export function OverviewPage() {
   const [customPrices, setCustomPrices] = useState<CustomPriceMap>(() => loadCustomPrices());
 
   const aliyunStatus = state.engines.providers.find((p) => p.id === "aliyun");
+  const isMac = resolvePlatform(state.identity?.platform) === "macos";
   const hasAliyunKey = aliyunStatus?.asr?.key.set === true;
-  const triggerLabel = triggerDisplayLabel(state.settings.solo_key, state.settings.hotkey);
+  const triggerLabel = triggerDisplayLabel(state.settings.solo_key, state.settings.hotkey, isMac);
 
   const providersMap = state.settings.engines.providers ?? {};
   const currentAsrModel =
@@ -214,7 +216,8 @@ export function OverviewPage() {
                 填入阿里云百炼 API Key 即可开始语音输入
               </h2>
               <p className="mt-0.5 text-[12px] text-fg-muted">
-                语音识别与千问润色共用同一把 Key，安全保存在 Windows 凭据管理器中。
+                语音识别与千问润色共用同一把 Key，安全保存在{" "}
+                {isMac ? "macOS 钥匙串" : "Windows 凭据管理器"}中。
               </p>
             </div>
             <button

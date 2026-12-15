@@ -9,7 +9,7 @@ import { ShellOverlays } from "./ShellOverlays";
 
 export type NavTab = "home" | "history" | "settings";
 
-const SOLO_KEY_LABELS: Record<string, string> = {
+const SOLO_KEY_LABELS_WIN: Record<string, string> = {
   right_alt: "右 Alt",
   right_ctrl: "右 Ctrl",
   right_shift: "右 Shift",
@@ -20,11 +20,49 @@ const SOLO_KEY_LABELS: Record<string, string> = {
   mouse_forward: "鼠标前进键",
 };
 
-export function triggerDisplayLabel(soloKey: string | null | undefined, hotkey: string): string {
-  if (soloKey && SOLO_KEY_LABELS[soloKey]) {
-    return SOLO_KEY_LABELS[soloKey];
+const SOLO_KEY_LABELS_MAC: Record<string, string> = {
+  right_alt: "右 Option ⌥",
+  right_ctrl: "右 Control ⌃",
+  right_shift: "右 Shift ⇧",
+  right_meta: "右 Command ⌘",
+  fn: "Fn / 🌐",
+  mouse_middle: "鼠标中键",
+  mouse_back: "鼠标后退键",
+  mouse_forward: "鼠标前进键",
+};
+
+export function formatChordForPlatform(hotkey: string, isMac: boolean): string {
+  const raw = hotkey || "Ctrl+Alt+Space";
+  if (!isMac) return raw;
+  return raw
+    .split("+")
+    .map((part) => {
+      switch (part) {
+        case "Ctrl":
+          return "⌃";
+        case "Alt":
+          return "⌥";
+        case "Shift":
+          return "⇧";
+        case "Meta":
+          return "⌘";
+        default:
+          return part;
+      }
+    })
+    .join(" ");
+}
+
+export function triggerDisplayLabel(
+  soloKey: string | null | undefined,
+  hotkey: string,
+  isMac = false,
+): string {
+  const map = isMac ? SOLO_KEY_LABELS_MAC : SOLO_KEY_LABELS_WIN;
+  if (soloKey && map[soloKey]) {
+    return map[soloKey];
   }
-  return hotkey || "Ctrl+Alt+Space";
+  return formatChordForPlatform(hotkey, isMac);
 }
 
 export function activeTabOf(routeName: string): NavTab {
@@ -97,9 +135,10 @@ export function MinimalShell({ children, traySource }: MinimalShellProps) {
   }, [navigate]);
 
   // Truthful readiness check: inspect real DashScope key + OS hotkey registration
+  const isMac = chrome.platform === "macos";
   const aliyunStatus = state.engines.providers.find((p) => p.id === "aliyun");
   const hasAliyunKey = aliyunStatus?.asr?.key.set === true;
-  const triggerLabel = triggerDisplayLabel(state.settings.solo_key, state.settings.hotkey);
+  const triggerLabel = triggerDisplayLabel(state.settings.solo_key, state.settings.hotkey, isMac);
   const usingSolo = state.settings.solo_key != null;
   const soloBroken = usingSolo && (state.hotkey.solo_error != null || state.hotkey.solo_loss != null);
   const chordBroken = !usingSolo && state.hotkey.error != null;
@@ -171,8 +210,8 @@ export function MinimalShell({ children, traySource }: MinimalShellProps) {
           }
         }}
         className="grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/80 bg-canvas px-5">
-        {/* Left: Brand + truthful readiness status */}
-        <div className="flex min-w-0 items-center gap-3">
+        {/* Left: Brand + truthful readiness status (offset past native macOS traffic lights while keeping center tabs dead-center) */}
+        <div className={cx("flex min-w-0 items-center gap-3", isMac && "pl-[68px]")}>
           <div className="flex shrink-0 items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-ink-btn text-ink-btn-fg">
               <Icon name="mic" size={14} />
@@ -232,7 +271,7 @@ export function MinimalShell({ children, traySource }: MinimalShellProps) {
             <Icon name={dark ? "sun" : "moon"} size={15} />
           </button>
 
-          {chrome.controls !== null && (
+          {chrome.controls !== null && !isMac && (
             <div className="ml-1 flex items-center gap-0.5 border-l border-border pl-2">
               <button
                 type="button"
