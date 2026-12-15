@@ -297,7 +297,7 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // The smoke tests read this line (scripts/smoke-desktop-linux.sh, smoke-wayland-linux.sh).
     tracing::info!(movable, reason, "overlay drag availability");
     WebviewWindowBuilder::new(app, OVERLAY_LABEL, WebviewUrl::App(route_for(LIVE_STATE).into()))
-        .title("Voltip Overlay")
+        .title("ShunYan Overlay")
         .inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
         .min_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
         .max_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)

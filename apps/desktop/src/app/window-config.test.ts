@@ -33,7 +33,17 @@ function mainWindow(file: string): WindowConfig {
   return win;
 }
 
-const SHARED_GEOMETRY = ["label", "title", "width", "height", "minWidth", "minHeight"] as const;
+const SHARED_GEOMETRY = [
+  "label",
+  "title",
+  "width",
+  "height",
+  "minWidth",
+  "minHeight",
+  "maxWidth",
+  "maxHeight",
+  "maximizable",
+] as const;
 
 describe("tauri window configuration", () => {
   const base = mainWindow("tauri.conf.json");

@@ -207,11 +207,6 @@ export function MinimalShell({ children, traySource }: MinimalShellProps) {
             chrome.controls?.startDragging?.();
           }
         }}
-        onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).closest("button, a, input") === null) {
-            chrome.controls?.toggleMaximize();
-          }
-        }}
         className="grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/80 bg-canvas px-5">
         {/* Left: Brand + truthful readiness status (offset past native macOS traffic lights while keeping center tabs dead-center) */}
         <div className={cx("flex min-w-0 items-center gap-3", isMac && "pl-[68px]")}>
@@ -306,13 +301,6 @@ export function MinimalShell({ children, traySource }: MinimalShellProps) {
                 onClick={chrome.controls.minimize}
                 className="flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-inset hover:text-fg">
                 <Icon name="minus" size={13} />
-              </button>
-              <button
-                type="button"
-                aria-label={chrome.maximized ? "还原" : "最大化"}
-                onClick={chrome.controls.toggleMaximize}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-inset hover:text-fg">
-                <Icon name={chrome.maximized ? "restore" : "maximize"} size={12} />
               </button>
               <button
                 type="button"
