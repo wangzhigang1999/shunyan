@@ -148,6 +148,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
   const [probing, setProbing] = useState(false);
   const [probeMsg, setProbeMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [customUrl, setCustomUrl] = useState(aliyunCfg.asr_url || "");
+  const [proxyTab, setProxyTab] = useState<ProxyMode>(state.settings.proxy.mode);
   const [proxyServer, setProxyServer] = useState(state.settings.proxy.server || "");
   const [pricingOpen, setPricingOpen] = useState(false);
   const [customPrices, setCustomPrices] = useState<CustomPriceMap>(() => loadCustomPrices());
@@ -156,6 +157,11 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
   useEffect(() => {
     setCustomUrl(aliyunCfg.asr_url || "");
   }, [aliyunCfg.asr_url]);
+
+  useEffect(() => {
+    setProxyTab(state.settings.proxy.mode);
+    setProxyServer(state.settings.proxy.server || "");
+  }, [state.settings.proxy.mode, state.settings.proxy.server]);
 
   useEffect(() => {
     if (!probing) return undefined;
@@ -298,24 +304,50 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
   };
 
   const setProxyMode = (mode: ProxyMode) => {
+    setProxyTab(mode);
+    if (mode === "manual") {
+      const trimmed = proxyServer.trim();
+      if (!trimmed) return;
+      void backend.invoke("settings_set_proxy", {
+        mode: "manual",
+        server: trimmed,
+        username: state.settings.proxy.username ?? null,
+        noProxy: state.settings.proxy.no_proxy,
+        password: null,
+      });
+      return;
+    }
     void backend.invoke("settings_set_proxy", {
       mode,
-      server: mode === "manual" ? proxyServer.trim() || null : state.settings.proxy.server ?? null,
+      server: state.settings.proxy.server ?? null,
       username: state.settings.proxy.username ?? null,
       noProxy: state.settings.proxy.no_proxy,
       password: null,
     });
   };
 
-  const saveProxyServer = () => {
-    void backend.invoke("settings_set_proxy", {
-      mode: "manual",
-      server: proxyServer.trim() || null,
-      username: state.settings.proxy.username ?? null,
-      noProxy: state.settings.proxy.no_proxy,
-      password: null,
-    });
-    shell.toast({ message: "代理地址已更新", duration: 2000 });
+  const saveProxyServer = async () => {
+    const trimmed = proxyServer.trim();
+    if (!trimmed) {
+      shell.toast({ message: "请先填写代理地址，例如 http://127.0.0.1:7890", tone: "danger", duration: 3000 });
+      return;
+    }
+    try {
+      await backend.invoke("settings_set_proxy", {
+        mode: "manual",
+        server: trimmed,
+        username: state.settings.proxy.username ?? null,
+        noProxy: state.settings.proxy.no_proxy,
+        password: null,
+      });
+      shell.toast({ message: "手动代理已启用", duration: 2000 });
+    } catch (err) {
+      shell.toast({
+        message: `保存失败：${err instanceof Error ? err.message : String(err)}`,
+        tone: "danger",
+        duration: 4000,
+      });
+    }
   };
 
   const setThemeChoice = (choice: "glass" | "glass_dark" | "system") => {
@@ -1146,7 +1178,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                     onClick={() => setProxyMode(m.id)}
                     className={cx(
                       "rounded-lg py-1.5 text-[12.5px] font-medium transition-all",
-                      state.settings.proxy.mode === m.id
+                      proxyTab === m.id
                         ? "bg-surface text-fg shadow-xs"
                         : "text-fg-muted hover:text-fg",
                     )}>
@@ -1155,19 +1187,22 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                 ))}
               </div>
 
-              {state.settings.proxy.mode === "manual" && (
+              {proxyTab === "manual" && (
                 <div className="mt-3 flex gap-2">
                   <input
                     type="text"
                     value={proxyServer}
                     onChange={(e) => setProxyServer(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void saveProxyServer();
+                    }}
                     placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
                     className="mono h-9 flex-1 rounded-lg border border-border bg-inset px-3 text-[12.5px] text-fg outline-none focus:border-copper"
                   />
                   <button
                     type="button"
-                    onClick={saveProxyServer}
-                    className="h-9 rounded-lg border border-border bg-surface px-3.5 text-[12.5px] font-medium text-fg hover:border-border-strong">
+                    onClick={() => void saveProxyServer()}
+                    className="h-9 rounded-lg bg-ink-btn px-4 text-[12.5px] font-medium text-ink-btn-fg transition-opacity hover:opacity-90">
                     保存
                   </button>
                 </div>
